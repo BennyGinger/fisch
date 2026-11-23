@@ -122,7 +122,7 @@ def test_conversion_and_processing_are_distinct_pages(tmp_path) -> None:
     assert [window.phase_tabs.tabText(i) for i in range(3)] == [
         "Preprocess", "Process", "Analysis"]
     assert [window._step_tabs[1].tabText(i) for i in range(3)] == [
-        "Frame-shift", "Channel-shift", "Background subtraction"]
+        "Background subtraction", "Channel-shift", "Frame-shift"]
     window.close()
 
 
@@ -134,7 +134,7 @@ def test_reopening_converted_experiment_starts_on_preprocess(tmp_path) -> None:
     window = FischMainWindow(adapter)
     assert window.workflow_pages.currentIndex() == 1
     assert window.phase_tabs.currentIndex() == 0
-    assert window._current_step == StepName.REGISTER_TIME
+    assert window._current_step == StepName.BG_SUB
     assert window.run_button.text() == "Run pipeline"
     assert not window.back_button.isHidden()
     window._back_to_convert()

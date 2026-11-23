@@ -26,6 +26,9 @@ reference material. These describe existing functionality, not unfinished work.
 These plans contain unfinished work and remain at this level. Developer guides
 live in `Guides/`; completed implementation records live in `Done/`.
 
+- [Pipeline integrity restructuring](integrity_restructure_plan.md): separate
+  execution planning, extract five focused checker domains, and centralise their API
+  and reports without changing behaviour.
 - [Merge quantification](merge_quantification_plan.md): explicitly combine
   measurements from independently processed runs, including different channel counts.
 - [Selective independent-mask deletion](independent_mask_deletion_plan.md):

@@ -326,7 +326,7 @@ def test_next_converts_once_then_unchanged_back_next_only_navigates(window, tmp_
     assert not failures
     assert list(tmp_path.rglob("proc_array_raw.tif"))
     assert window.workflow_pages.currentIndex() == 1
-    assert window._current_step == StepName.REGISTER_TIME
+    assert window._current_step == StepName.BG_SUB
     assert window.adapter.step_enabled(StepName.SEGMENT)
 
     window._back_to_convert()
@@ -451,7 +451,7 @@ def test_selecting_saved_converted_run_opens_processing_with_loaded_settings(win
     QApplication.processEvents()
     assert "channel labels" not in window.console.toPlainText()
     assert window.workflow_pages.currentIndex() == 1
-    assert window._current_step == StepName.REGISTER_TIME
+    assert window._current_step == StepName.BG_SUB
     assert window._conversion_is_current()
     window._back_to_convert()
     window._next_from_convert()

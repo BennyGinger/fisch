@@ -69,12 +69,10 @@ from fisch.workflows.checks.locations import LocationReport, inspect_locations
 
 _PHASE_STEPS = (
     ("Convert", (cst.StepName.CONVERT,)),
-    ("Preprocess", (cst.StepName.REGISTER_TIME, cst.StepName.REGISTER_CHANNEL, cst.StepName.BG_SUB)),
+    ("Preprocess", (cst.StepName.BG_SUB, cst.StepName.REGISTER_CHANNEL, cst.StepName.REGISTER_TIME)),
     ("Process", (cst.StepName.SEGMENT, cst.StepName.TRACK)),
     ("Analysis", (cst.StepName.EXTRACT, cst.StepName.DISTANCE_PROFILE)),
 )
-_PHASE_STEPS = tuple((title, tuple(step for step in cst.WORKFLOW_ORDER if step in steps))
-                     for title, steps in _PHASE_STEPS)
 _STEP_PHASE = {step: phase_index
                 for phase_index, (_, steps) in enumerate(_PHASE_STEPS)
                 for step in steps}
@@ -574,7 +572,7 @@ class FischMainWindow(QMainWindow):
             self._conversion_root = root
             ready = self._prepared_available and not self._needs_conversion()
             self._converted_settings = self._conversion_signature() if ready else None
-            previous_step = cst.StepName.REGISTER_TIME if ready else cst.StepName.CONVERT
+            previous_step = cst.StepName.BG_SUB if ready else cst.StepName.CONVERT
         elif previous_step != cst.StepName.CONVERT and not self._conversion_is_current():
             previous_step = cst.StepName.CONVERT
         self._show_step(previous_step)
@@ -1071,14 +1069,14 @@ class FischMainWindow(QMainWindow):
         Next from convert.
         """
         if self._run_status is not None and self._run_status.outdated and not self._upgrading:
-            self._show_step(cst.StepName.REGISTER_TIME)
+            self._show_step(cst.StepName.BG_SUB)
             return
         if self._running or self._thread is not None:
             return
         self._sync_identity()
         self._refresh_phase_access()
         if self._conversion_is_current():
-            self._show_step(cst.StepName.REGISTER_TIME)
+            self._show_step(cst.StepName.BG_SUB)
             return
         errors = self.adapter.validate_for_run((cst.StepName.CONVERT,))
         if errors:
@@ -1098,7 +1096,7 @@ class FischMainWindow(QMainWindow):
             if self._save_settings() is None:
                 return
             self._converted_settings = self._conversion_signature()
-            self._show_step(cst.StepName.REGISTER_TIME)
+            self._show_step(cst.StepName.BG_SUB)
             return
         self._launch_pipeline(convert_only=True)
 
@@ -2119,7 +2117,7 @@ class FischMainWindow(QMainWindow):
         self._refresh_run_inventory()
         self._set_running(False)
         if self._advance_after_conversion and self._conversion_is_current():
-            self._show_step(cst.StepName.REGISTER_TIME)
+            self._show_step(cst.StepName.BG_SUB)
         self._advance_after_conversion = False
         self._conversion_run = False
         self._pending_conversion = None

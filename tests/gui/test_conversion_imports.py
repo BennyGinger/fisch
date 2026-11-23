@@ -278,7 +278,7 @@ def test_return_to_convert_changes_existing_labels_without_reconversion(imported
     assert not launched
     path = state.artifact(cst.ARTI_IMG_RAW)
     assert path is not None and ScopeIO.from_path(path).channel_labels == ['New']
-    assert window._current_step == cst.StepName.REGISTER_TIME
+    assert window._current_step == cst.StepName.BG_SUB
 
 
 def test_relabel_failure_does_not_start_conversion(imported_window: tuple[FischMainWindow, ExperimentState],

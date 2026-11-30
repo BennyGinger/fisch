@@ -16,8 +16,8 @@ from fisch.tasks.registration.tuning import RegistrationTuningSession
 from fisch.workflows.definitions.registry import REGISTRY
 from fisch.workflows.definitions.inputs import configured_profile
 from fisch.workflows.experiments import ExperimentState
-from fisch.workflows.checks.models import ArtifactRecord
-from fisch.workflows.checks.settings import settings_problem
+from fisch.integrity.artifacts import ArtifactRecord
+from fisch.integrity.artifacts.settings import settings_problem
 
 
 @pytest.fixture

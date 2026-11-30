@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from pytest import MonkeyPatch
 
 from fisch.gui.file_management.manager import _history_action, _history_panel
-from fisch.workflows.file_management.history import Snapshot
+from fisch.file_management.history import Snapshot
 
 _APP: QApplication | None = None
 

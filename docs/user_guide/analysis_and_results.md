@@ -17,8 +17,11 @@ Run the enabled analyses and read the completion report. Each series saves its o
 
 ## When to rerun analysis
 
-Excluding or re-including a converted series changes the membership of combined
-analysis. The checker flags affected master tables as outdated. **Manage files →
+Master tables combine available measurement tables from active series. A newly
+converted series contributes only after it has produced the relevant measurement
+table. Excluding or re-including a series with measurements changes that master's
+membership; replacing or invalidating those measurements also makes it outdated.
+The checker reports affected master tables. **Manage files →
 Rebuild analysis…** combines valid results from active experiments again, without
 rerunning valid measurements or deleting selected rows from an existing master.
 Missing or outdated individual results require their processing rebuild first.

@@ -6,7 +6,7 @@ from typing import Any, cast
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QFormLayout, QGroupBox, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget, QHBoxLayout, QPushButton
 from fisch.environment.constant import RegistrationContext, StepName
-from fisch.tasks.registration.registration_resolver import resolve_registration_plan
+from fisch.settings.registration import resolve_registration_plan
 from fisch.gui.settings.field_widgets import BoolWidget, ChannelChoiceWidget, ChoiceWidget, ChannelSelectionWidget, ExportChannelsWidget, FloatWidget, IntWidget, TextWidget, ValueWidget, create_field_widget
 from fisch.gui.settings.adapter import RUNTIME_CHOICES, SettingsAdapter, field_choices, field_hint, field_label, field_tooltip, runtime_field_tooltip
 from fisch.gui.settings.layouts import STEP_LAYOUTS

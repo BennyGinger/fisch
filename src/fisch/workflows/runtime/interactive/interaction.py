@@ -8,7 +8,8 @@ from queue import Queue, Empty
 from threading import Event
 from fisch.workflows.runtime.interactive.messages import MaskCollectionOutcome, MaskCollectionRequest, TrackEditOutcome, TrackEditRequest
 from fisch.workflows.runtime.errors import PipelineCancelled, StepExecutionError
-from fisch.workflows.checks.models import PreflightReport, PreflightRequired
+from fisch.integrity.artifacts import ArtifactReport
+from fisch.workflows.planning import PreflightRequired
 
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ class PipelineInteraction:
         self.decision_request = decision_request
         self.decisions = Queue()
 
-    def decide_artifacts(self, report: PreflightReport) -> str:
+    def decide_artifacts(self, report: ArtifactReport) -> str:
         """
         Ask the owning GUI thread and wait without importing Qt here.
         """

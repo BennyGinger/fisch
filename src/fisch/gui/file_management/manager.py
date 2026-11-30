@@ -12,17 +12,20 @@ from PySide6.QtWidgets import QAbstractItemView, QCheckBox, QDialog, QDialogButt
 from fisch.gui.dialogs import size_resizable_dialog
 from fisch.gui.channel_labels.panel import ChannelLabelsPanel
 from fisch.gui.help.dialog import info_button, show_help
-from fisch.workflows.file_management.relocation import PortablePlan
-from fisch.workflows.file_management.rebuild import ProcessingPlan, geometry_reviews, accept_reviewed_geometry, full_rebuild_folders, rebuild_analysis_tables
-from fisch.workflows.file_management.compaction import run_config
-from fisch.workflows.checks.artifacts import inspect_run
-from fisch.workflows.checks.locations import LocationReport, inspect_locations
+from fisch.file_management.api import PortablePlan
+from fisch.workflows.planning.api import ProcessingPlan, geometry_reviews, full_rebuild_folders, rebuild_analysis_tables
+from fisch.file_management.api import accept_reviewed_geometry
+from fisch.settings.loader import run_config
+from fisch.workflows.planning import inspect_preflight as inspect_run
+from fisch.integrity.structure import LocationReport, inspect_locations
 from fisch.settings.loader import run_settings_path
-from fisch.workflows.file_management import api
-from fisch.workflows.file_management.history import Snapshot, snapshots, restore_history, delete_history
-from fisch.workflows.checks.compatibility import inspect_run_compatibility
+from fisch.workflows.planning import api as planning
+from fisch.file_management import api
+from fisch.file_management.api import Snapshot, snapshots, restore_history, delete_history
+from fisch.integrity.structure import inspect_run_compatibility
 from fisch.gui.file_management.compaction import run_compaction_ui
-from fisch.workflows.checks.models import PreflightReport, RunCompatibility
+from fisch.integrity.structure import RunCompatibility
+from fisch.integrity.artifacts import ArtifactReport
 from fisch.workflows.runtime.errors import PipelineCancelled
 from fisch.gui.file_management.tasks import run_file_task
 from fisch.gui.file_preview.widget import FilePreviewWidget
@@ -35,7 +38,7 @@ from fisch.gui.file_preview.migration import MigrationPreviewWidget
 from fisch.gui.file_management.guidance import FileGuidance, FileGuidanceWidget, file_guidance
 from fisch.gui.file_management.reset import confirm_reset
 from fisch.gui.file_management.icons import restore_icon
-from fisch.workflows.file_management.reset import plan_reset
+from fisch.workflows.planning.api import plan_reset
 
 
 class _FileManagerDialog(QDialog):
@@ -218,7 +221,7 @@ def _migration_action(root: Path,
     """
     Review migration separately from optional numerical reconstruction.
     """
-    plan = run_file_task(lambda: api.plan_migration(root), parent,
+    plan = run_file_task(lambda: planning.plan_migration(root), parent,
                          title='Preparing migration review',
                          message='Inspecting existing experiments and planning migration…',
                          )
@@ -235,9 +238,9 @@ def _migration_action(root: Path,
         """
         run_file_task(lambda: api.migrate(plan), parent.parentWidget())
         if rebuild:
-            processing = api.plan_full_rebuild(root)
+            processing = planning.plan_full_rebuild(root)
             if processing is not None:
-                api.update_downstream(processing, run_processing)
+                planning.update_downstream(processing, run_processing)
     return apply
 
 
@@ -249,13 +252,13 @@ def _rebuild_action(root: Path,
     """
     Review full processing, with a backup and explicit time/result-change warnings.
     """
-    report = inspect_run(root, run_config(root), for_execution=False)
+    report = inspect_run(root, run_config(root), pre_run=False)
     if report.analysis_only_rebuild:
         return lambda: run_file_task(lambda: rebuild_analysis_tables(root), parent,
                                       title='Rebuilding analysis',
                                       message='Combining results from active experiments…',
                                       )
-    plan = api.plan_required_rebuild(root)
+    plan = planning.plan_required_rebuild(root)
     if plan is None:
         reviews = geometry_reviews(root)
         if reviews and parent is not None:
@@ -269,14 +272,14 @@ def _rebuild_action(root: Path,
                          preview=FilePreviewWidget(processing_groups(plan), 'Rebuilding can take a long time and may change final results. Existing results are backed up before processing starts.'),
                          ):
         return None
-    return lambda: api.update_downstream(plan, run_processing)
+    return lambda: planning.update_downstream(plan, run_processing)
 
 
 def _update_action(root: Path, parent: QWidget, notice: QLabel) -> Callable[[], Any] | None:
     """
     Review path/tag changes without launching processing.
     """
-    plan = api.plan_update(root)
+    plan = planning.plan_update(root)
     if plan is None:
         _set_notice(notice, 'Saved paths and master-table tags already match this run. Nothing needs updating.')
         return None
@@ -311,13 +314,13 @@ def _compact_action(root: Path,
         _set_notice(notice, 'Migrate this run to FIScH 5 before compacting its experiments.')
         return None
 
-    def _rebuild(_report: PreflightReport) -> None:
+    def _rebuild(_report: ArtifactReport) -> None:
         """
         Use the normal reviewed numerical plan when compaction requires rebuilding.
         """
-        plan = api.plan_downstream_update(root)
+        plan = planning.plan_downstream_update(root)
         if plan is not None:
-            api.update_downstream(plan, run_processing)
+            planning.update_downstream(plan, run_processing)
 
     return lambda: run_compaction_ui(root, parent.parentWidget(), rebuild=_rebuild)
 
@@ -471,7 +474,7 @@ def _history_panel(entries: Sequence[Snapshot],
 
 
 def _unavailable_actions(status: RunCompatibility,
-                          report: PreflightReport | None,
+                          report: ArtifactReport | None,
                           locations: LocationReport,
                           reviews: Sequence[tuple[Path, Path]],
                           ) -> dict[str, str]:
@@ -496,12 +499,12 @@ def _unavailable_actions(status: RunCompatibility,
         unavailable['rebuild'] = 'Restore the missing original acquisitions or update their paths before a full rebuild.'
     if not locations.needs_update:
         unavailable['update'] = 'Saved paths and master-table identities/tags match the current folder structure.'
-    if not api.can_compact(status.root):
+    if not planning.can_compact(status.root):
         unavailable['compact'] = 'No uncompacted compatible image results are available.'
     return unavailable
 
 
-def _primary_action(status: RunCompatibility, report: PreflightReport | None) -> tuple[str, str, str]:
+def _primary_action(status: RunCompatibility, report: ArtifactReport | None) -> tuple[str, str, str]:
     """
     Name the single reconstruction action according to the run's actual needs.
     """
@@ -587,7 +590,7 @@ def _inspect_management(root: Path,
     Inspect results, backups and available actions without touching GUI widgets.
     """
     status = compatibility or inspect_run_compatibility(root)
-    report = inspect_run(root, run_config(root), for_execution=False) if not status.outdated else None
+    report = inspect_run(root, run_config(root), pre_run=False) if not status.outdated else None
     locations = inspect_locations(root, status.states) if not status.outdated else LocationReport()
     entries = snapshots(root, selected)
     reviews = geometry_reviews(root)

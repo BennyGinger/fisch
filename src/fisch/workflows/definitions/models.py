@@ -88,8 +88,8 @@ def _run_scoped(runner: ItemRunner[FischSettings],
         steps = state.execution_scope.get(state.workdir, ())
         if profile.step_name not in steps:
             return [state]
-    # Migration depends on StepProfile through provenance/input resolution.
-    from fisch.workflows.file_management.migration import checkpoint_complete
+    # Checkpoint inspection shares StepProfile; import it at execution time.
+    from fisch.workflows.artifacts.checkpoints import checkpoint_complete
     if checkpoint_complete(state, profile, getattr(settings, 'overwrite', False)):
         return [state]
     return runner(settings, state, profile)

@@ -986,7 +986,7 @@ class TrackingViewerWindow(ImageToolWindow):
             return
         session = self._tracking_session
         if session.read_only and self._pipeline_request is not None:
-            from fisch.workflows.checks.compatibility import require_current_run
+            from fisch.workflows.planning import require_current_run
             require_current_run(self.directory_browser.root_path or source.parent, allow_pending_rebuild=True)
             session.read_only = False
         self.setWindowTitle("FIScH Tracking Viewer" if session.is_tracking else "FIScH Image / Mask Viewer")

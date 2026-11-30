@@ -7,9 +7,10 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QGridLayout, QLabel, QPlainTextEdit, QToolButton, QSizePolicy, QVBoxLayout, QWidget
 
-from fisch.workflows.checks.locations import LocationReport
-from fisch.workflows.checks.models import PreflightReport, RunCompatibility
-from fisch.workflows.file_management.rebuild import full_rebuild_folders
+from fisch.integrity.structure import LocationReport
+from fisch.integrity.structure import RunCompatibility
+from fisch.integrity.artifacts import ArtifactReport
+from fisch.workflows.planning.api import full_rebuild_folders
 
 
 @dataclass(frozen=True)
@@ -23,7 +24,7 @@ class FileGuidance:
     details: str
 
 
-def _processing_messages(report: PreflightReport) -> tuple[str, str]:
+def _processing_messages(report: ArtifactReport) -> tuple[str, str]:
     """
     Distinguish refreshing master tables from recalculating individual results.
     """
@@ -37,7 +38,7 @@ def _processing_messages(report: PreflightReport) -> tuple[str, str]:
 
 
 def _technical_details(status: RunCompatibility,
-                       report: PreflightReport | None,
+                       report: ArtifactReport | None,
                        locations: LocationReport,
                        reviews: Sequence[tuple[Path, Path]],
                        ) -> str:
@@ -64,7 +65,7 @@ def _technical_details(status: RunCompatibility,
 
 
 def file_guidance(status: RunCompatibility,
-                  report: PreflightReport | None,
+                  report: ArtifactReport | None,
                   locations: LocationReport,
                   reviews: Sequence[tuple[Path, Path]] = (),
                   *,

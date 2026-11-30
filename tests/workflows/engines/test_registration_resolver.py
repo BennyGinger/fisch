@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from fisch.tasks.registration.registration_resolver import resolve_registration_plan
+from fisch.settings.registration import resolve_registration_plan
 
 
 def test_resolve_registration_plan_uses_context_preset() -> None:

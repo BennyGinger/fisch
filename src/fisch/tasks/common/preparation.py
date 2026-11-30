@@ -6,9 +6,9 @@ from scope_io.client import ScopeIO
 from fisch.workflows.experiments import ExperimentState
 from fisch.workflows.definitions.models import StepProfile
 from fisch.workflows.definitions.inputs import resolve_inputs
-from fisch.workflows.runtime.run_decision import RunDecision, decide_run
+from fisch.integrity.completion import RunDecision, decide_run
 from fisch.workflows.runtime.errors import StepExecutionError
-from fisch.workflows.checks.space import require_processing_space
+from fisch.workflows.planning import require_processing_space
 
 
 logger = logging.getLogger(__name__)

@@ -15,10 +15,10 @@ from fisch.environment import constant as cst
 from fisch.gui.settings import SettingsAdapter
 from fisch.settings.loader import resolve_step_params
 from fisch.workflows.artifacts.provenance import revision_payload
-from fisch.workflows.checks.artifacts import inspect_run
-from fisch.workflows.checks.models import ArtifactRecord
-from fisch.workflows.checks.settings import settings_problem
-from fisch.workflows.checks.decisions import apply_decision
+from fisch.integrity.artifacts import inspect_run
+from fisch.integrity.artifacts import ArtifactRecord
+from fisch.integrity.artifacts.settings import settings_problem
+from fisch.workflows.planning import apply_decision
 from fisch.workflows.definitions.inputs import configured_profile
 from fisch.workflows.definitions.registry import REGISTRY
 from fisch.workflows.experiments import ExperimentState, save_experiment_state
@@ -61,12 +61,12 @@ def test_segmentation_settings_conflict_propagates_and_can_be_reverted(tmp_path:
         state = state.with_complete_step(step_name=step, artifact_kind=spec.profile.output_artifact, artifact_path=output)
         reader = ScopeIO.from_path(output)
     save_experiment_state(state)
-    assert not inspect_run(tmp_path, adapter.as_mapping(), for_execution=False).conflicts
+    assert not inspect_run(tmp_path, adapter.as_mapping(), pre_run=False).conflicts
     adapter.set_field_value(cst.StepName.SEGMENT, "workers", 5)
     adapter.set_field_value(cst.StepName.SEGMENT, "execution", "serial")
-    assert not inspect_run(tmp_path, adapter.as_mapping(), for_execution=False).conflicts
+    assert not inspect_run(tmp_path, adapter.as_mapping(), pre_run=False).conflicts
     adapter.set_segment_channels([{"channel": "Green", "user_settings": {"diameter": 25}}])
-    report = inspect_run(tmp_path, adapter.as_mapping(), for_execution=False)
+    report = inspect_run(tmp_path, adapter.as_mapping(), pre_run=False)
     assert {record.step for record in report.conflicts} == {cst.StepName.SEGMENT, cst.StepName.TRACK}
     assert "Processing settings differ" in next(record.problem for record in report.conflicts if record.step == cst.StepName.SEGMENT)
     continued = apply_decision(adapter.as_mapping(), report, "continue")
@@ -75,7 +75,7 @@ def test_segmentation_settings_conflict_propagates_and_can_be_reverted(tmp_path:
     assert rebuilt[cst.StepName.SEGMENT]["params"]["overwrite"]
     assert rebuilt[cst.StepName.TRACK]["params"]["overwrite"]
     adapter.set_segment_channels([{"channel": "Green", "user_settings": {"diameter": 20}}])
-    assert not inspect_run(tmp_path, adapter.as_mapping(), for_execution=False).conflicts
+    assert not inspect_run(tmp_path, adapter.as_mapping(), pre_run=False).conflicts
 
 
 @pytest.mark.parametrize('step,context,algorithm', [

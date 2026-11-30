@@ -345,7 +345,7 @@ def test_embedded_tuner_apply_and_close_do_not_scan_run(window: FischMainWindow,
         raise AssertionError('A draft-only tuner operation inspected the run')
 
     monkeypatch.setattr(window, '_refresh_run_inventory', unexpected)
-    monkeypatch.setattr('fisch.workflows.checks.compatibility.require_current_source', unexpected)
+    monkeypatch.setattr('fisch.workflows.planning.guards.require_current_source', unexpected)
     if tool == 'background':
         window._open_background_tuner()
         tuner = window._background_tuner

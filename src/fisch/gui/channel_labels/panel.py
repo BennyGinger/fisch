@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, 
 
 from fisch.channel_labels import LabelPlan, apply_labels, files_to_update, inspect_run, validate_labels
 from fisch.gui.settings.conversion_channels import ConversionChannelsWidget
-from fisch.workflows.checks.raw_inputs import inspect_raw_inputs
+from fisch.integrity.inputs import inspect_raw_inputs
 
 
 class _LabelJob(QThread):

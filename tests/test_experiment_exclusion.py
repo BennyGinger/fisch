@@ -16,17 +16,17 @@ from fisch.environment.paths import experiment_state_path
 from fisch.settings.models import ConvertSettings, SettingsModel
 from fisch.tasks.analysis.aggregate import save_master_analysis_table
 from fisch.tasks.convert import convert
-from fisch.workflows.checks.analysis import outdated_master_tables
-from fisch.workflows.checks.artifacts import inspect_run
-from fisch.workflows.checks.compatibility import inspect_run_compatibility
-from fisch.workflows.checks.decisions import apply_decision
+from fisch.integrity.artifacts import outdated_master_tables
+from fisch.integrity.artifacts import inspect_run
+from fisch.integrity.structure import inspect_run_compatibility
+from fisch.workflows.planning import apply_decision
 from fisch.workflows.definitions.models import StepProfile
 from fisch.workflows.definitions.registry import REGISTRY
 from fisch.workflows.experiments import ExperimentState, discover_saved_states, load_experiment_state, save_experiment_state
 from fisch.workflows.experiments.assembly import assemble_experiment_states
 from fisch.workflows.experiments.exclusion import active_raw_files, selected_experiments, set_excluded
 from fisch.workflows.experiments.serialization import deserialize_experiment_state, serialize_experiment_state
-from fisch.workflows.file_management.rebuild import full_rebuild_scope
+from fisch.workflows.planning.rebuild import full_rebuild_scope
 from fisch.workflows.runtime.batch import run_batch_workflow
 from fisch.workflows.runtime.interactive.execution import PhaseExecutor
 from fisch.workflows.runtime.interactive.interaction import PipelineInteraction
@@ -233,8 +233,8 @@ def test_membership_changes_flag_masters_without_forcing_rebuild(tmp_path: Path)
     before = [path.read_bytes() for path in original if path is not None]
     changed = [states[0], replace(states[1], excluded=True)]
     assert outdated_master_tables(tmp_path, changed) == (master,)
-    from fisch.workflows.checks.models import PreflightReport
-    report = PreflightReport((), (), (), (), outdated_masters=(master,))
+    from fisch.integrity.artifacts import ArtifactReport
+    report = ArtifactReport((), (), (), (), outdated_masters=(master,))
     assert apply_decision({}, report, 'continue') == {}
     assert apply_decision({}, report, 'selected') == {}
     save_master_analysis_table(changed, tmp_path, artifact_kind=cst.ARTI_DIST_PROF, output_name=name)
@@ -267,7 +267,7 @@ def test_disabled_analysis_is_preserved_until_explicit_rebuild(tmp_path: Path, m
     from fisch.pipeline import start_pipeline
     from fisch.tasks.common.table_results import save_parquet
     from fisch.workflows.artifacts.provenance import read_metadata
-    from fisch.workflows.file_management.rebuild import plan_required_rebuild, rebuild_analysis_tables
+    from fisch.workflows.planning.rebuild import plan_required_rebuild, rebuild_analysis_tables
 
     def split(source: ScopeIO) -> list[ScopeIO]:
         """
@@ -315,13 +315,16 @@ def test_disabled_analysis_is_preserved_until_explicit_rebuild(tmp_path: Path, m
     assert pd.read_parquet(master)['distance'].tolist() == [1]
     assert not inspect_run(tmp_path, {}).needs_decision
     assert sources == {path: path.read_bytes() for path in sources}
-    # A newly active experiment's lost result is scheduled before reaggregation.
+    # Re-including a series without measurements adds no input to the existing
+    # master. Its missing result remains incomplete work, not a master prerequisite.
     set_excluded(tmp_path, [states[0].workdir], False)
     missing = states[0].artifact(cst.ARTI_DIST_PROF)
     assert missing is not None
     missing.unlink()
-    plan = plan_required_rebuild(tmp_path)
-    assert plan is not None
-    assert plan.scope == {states[0].workdir: ('distance_profile',)}
-    with pytest.raises(ValueError, match='Rebuild the outdated experiment results'):
-        rebuild_analysis_tables(tmp_path)
+    assert plan_required_rebuild(tmp_path) is None
+    assert not inspect_run(tmp_path, {}).outdated_masters
+    from fisch.integrity.completion import decide_run
+    assert not decide_run(states[0], REGISTRY[cst.StepName.DISTANCE_PROFILE].profile, False).is_complete
+    before = master.read_bytes()
+    rebuild_analysis_tables(tmp_path)
+    assert master.read_bytes() == before

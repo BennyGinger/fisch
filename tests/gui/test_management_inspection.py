@@ -13,7 +13,7 @@ from fisch.gui.theme import get_application
 from fisch.gui.main_window.window import FischMainWindow
 from fisch.gui.settings import SettingsAdapter
 from fisch.environment.constant import StepName
-from fisch.workflows.checks.models import RunCompatibility
+from fisch.integrity.structure import RunCompatibility
 
 
 def test_manage_files_processing_screen_and_reused_compatibility(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

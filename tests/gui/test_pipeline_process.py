@@ -25,7 +25,7 @@ from fisch.gui.settings import SettingsAdapter
 from fisch.gui.theme import get_application
 from fisch.pipeline import start_pipeline
 from fisch.settings.loader import load_settings
-from fisch.workflows.checks.models import PreflightReport
+from fisch.integrity.artifacts import ArtifactReport
 from fisch.workflows.experiments import discover_saved_states
 from fisch.workflows.runtime.interactive import PipelineInteraction
 from fisch.workflows.runtime.interactive.messages import MaskCollectionOutcome, MaskCollectionRequest, TrackEditOutcome, TrackEditRequest
@@ -68,7 +68,7 @@ def _interactive_pipeline(settings_path: Path,
     Exchange real artifact decisions, mask outcomes, tracking outcomes, logs and progress.
     """
     root = Path(load_settings(settings_path)['run_dir'])
-    assert interaction.decide_artifacts(PreflightReport((), (), (), ())) == 'continue'
+    assert interaction.decide_artifacts(ArtifactReport((), (), (), ())) == 'continue'
     request = MaskCollectionRequest('sample', root / 'image.tif', expected_ref_masks=0, requires_reference=False)
     interaction.mask_expected_count(1)
     interaction.mask_request(request)

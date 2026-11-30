@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from PySide6.QtWidgets import QWidget, QDialog, QDialogButtonBox, QLabel, QVBoxLayout
-from fisch.workflows.file_management.compaction import CompactionPlan
-from fisch.workflows.checks.models import PreflightReport
+from fisch.file_management.api import CompactionPlan
+from fisch.integrity.artifacts import ArtifactReport
 from pathlib import Path
-from fisch.workflows.file_management.api import compact_run, apply_compaction
+from fisch.workflows.planning.api import compact_run
+from fisch.file_management.api import apply_compaction
 from fisch.gui.artifact_decisions import choose_artifacts
 from fisch.gui.file_management.tasks import run_file_task
 from fisch.gui.file_preview.widget import FilePreviewWidget
@@ -50,7 +51,7 @@ def publish_compaction(plan: CompactionPlan, parent: QWidget | None = None) -> t
 
 def run_compaction_ui(root: str | Path,
                       parent: QWidget | None = None,
-                      rebuild: Callable[[PreflightReport], None] | None = None,
+                      rebuild: Callable[[ArtifactReport], None] | None = None,
                       ) -> tuple[Path, ...]:
     """
     Review conflicts, preview cleanup and compact experiments through shared dialogs.

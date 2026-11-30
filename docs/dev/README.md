@@ -23,12 +23,12 @@ reference material. These describe existing functionality, not unfinished work.
 
 ## Open implementation plans
 
-These plans contain unfinished work and remain at this level. Developer guides
+These plans contain unfinished work or await owner review and remain at this level. Developer guides
 live in `Guides/`; completed implementation records live in `Done/`.
 
-- [Pipeline integrity restructuring](integrity_restructure_plan.md): separate
-  execution planning, extract five focused checker domains, and centralise their API
-  and reports without changing behaviour.
+- [File-management restructuring](file_management_restructure_plan.md): implemented
+  extraction retained for owner review, with execution in file management and all
+  planning/orchestration in workflows; validation and limitations are recorded.
 - [Merge quantification](merge_quantification_plan.md): explicitly combine
   measurements from independently processed runs, including different channel counts.
 - [Selective independent-mask deletion](independent_mask_deletion_plan.md):
@@ -61,6 +61,10 @@ live in `Guides/`; completed implementation records live in `Done/`.
   details and source retrieval notes supporting the open motion-assisted plan.
 
 ## Completed implementation and audit records
+
+- [Pipeline integrity restructuring](Done/integrity_restructure_plan.md): five
+  checker domains, run/step APIs, measurement-based master integrity and static
+  versus pre-run inspection; archived on 2026-11-30 with validation limits retained.
 
 - [Convert navigation and imported labels](Done/conversion_import_labels.md):
   complete-input startup checks, unconfirmed label hints and Next-driven relabeling.

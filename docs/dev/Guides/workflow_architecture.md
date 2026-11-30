@@ -6,14 +6,83 @@
 | `experiments/` | Acquisition grouping, run-root recognition, source discovery and state assembly/persistence. |
 | `metadata/` | Run/step metadata models and serialization values. |
 | `artifacts/` | Artifact paths/provenance and REF/ROI geometry dependencies. |
-| `checks/` | Run compatibility, saved-input revision checks, downstream conflict propagation and preflight decisions. |
-| `file_management/` | Explicit migration, relocation/path/tag updates, numerical reconstruction plans, compaction publication and retained history. |
+| `fisch.integrity/` | Read-only Structure, Inputs, Artifacts, Completion and Space checks, with run-wide and step-wise reports. |
+| `planning/` | All file/numerical plan construction, response settings, previews, processing budgets and maintenance orchestration. |
+| `fisch.file_management/` | Execute reviewed file transformations; own file-operation contracts, write safeguards, backups, restore and rollback. |
 | `runtime/` | Batch, conveyor and interactive execution; run decisions, progress and errors. |
 
-`fisch.pipeline` coordinates these responsibilities. Numerical implementations
+`fisch.pipeline` coordinates these responsibilities. `planning/` and the other
+relative packages in this table are under `fisch.workflows`; `fisch.integrity`
+and `fisch.file_management`
+are separate domains. Numerical implementations
 remain in `fisch.tasks` and their submodules; GUI dialogs remain in `fisch.gui`.
-The top-level `fits` package contains the pipeline entry point and package files;
+The top-level `fisch` package contains the pipeline entry point and package files;
 supporting implementations live in the responsibility packages below it.
+
+## Integrity API and execution planning
+
+Use `fisch.integrity.api.inspect_run()` for coordinated inspection and
+`inspect_step()` for a focused series/step result. Each domain also exposes a
+public API through `fisch.integrity.structure`, `.inputs`, `.artifacts`,
+`.completion` or `.space`.
+
+`RunIntegrityReport` contains `structure`, `inputs`, `artifacts`, `space` and
+`steps[series_id][step_name]`. Each `StepIntegrityReport` contains `artifacts` and
+`completion`. Step findings reference the same artifact records as the run report;
+master-table integrity remains at run scope. Omitted checks are `None`; requested
+checks that cannot run return `UnavailableInspection` with a reason. A storage
+budget must be supplied before storage can be checked.
+
+Master-table membership follows the available per-series measurement artifacts.
+A converted series without a quantification or distance-profile table contributes
+no input to the corresponding master. New or revised measurements, removal of a
+contributing measurement, and exclusion of a contributor invalidate that master.
+Pre-run inspection also propagates requested overwrite impact through existing
+measurements to existing masters. Missing future measurements remain completion
+work; they are not invented as master prerequisites. Master checks run as part of
+artifact inspection for every operation, including conversion-only launches;
+there is no separate `check_analysis` switch.
+
+Integrity performs no repairs or execution-setting changes. Whole-step completion
+checks the saved marker and output presence; channel completion uses the saved
+channel markers. Artifact validity remains a separate inspection.
+
+`inspect_run()` and `inspect_step()` use `pre_run=True` by default. Set
+`pre_run=False` for static inspection. Both modes are read-only and compare
+saved artifacts with configured processing settings.
+
+| Behaviour | Static (`pre_run=False`) | Pre-run (`pre_run=True`) |
+| --- | --- | --- |
+| Inspect saved provenance and configured parameters | Yes | Yes |
+| Predict overwrite impact on downstream artifacts and masters | No | Yes |
+| Make completed work pending because overwrite is requested | No | Yes |
+| Require compacted intermediates needed for reprocessing | No | Yes |
+| Report an absent master when measurement inputs exist | No | Yes |
+
+Missing step outputs remain pending in both modes. Static inspection preserves
+recorded channel completion; pre-run inspection applies overwrite to requested
+channels too.
+
+`inspect_step(state, step, config, *, requested_items=None, pre_run=True)` always
+inspects both artifact integrity and Completion. For only one concern, use that
+domain's focused checker. A new step call inspects the run's artifact dependencies
+before selecting the step's findings. To reuse a previous run inspection without
+another scan, retrieve `run_report.steps[series_id][step]`; run-wide composition
+already shares the original findings internally. An unavailable artifact check
+retains its reason alongside the Completion result.
+
+`fisch.workflows.planning.inspect_preflight()` combines artifact inspection with
+`preview_rebuild()` for existing pipeline and maintenance reviews. Only its
+`PreflightReport` adds `rebuild_outputs`; `ArtifactReport` has no executable output
+plan. `apply_decision()` creates response settings, while workflow guards enforce
+structure, inclusion and space constraints at their established operation points.
+
+Data-only step contracts live in `workflows/definitions/contracts.py`.
+`definitions/registry.py` binds those same contracts to numerical runners.
+Importing the integrity API does not import numerical tasks or runner registration.
+Portable membership/condition rules and accepted checkpoint semantics are shared
+artifact support; registration preset resolution lives in `settings/registration.py`.
+These are single implementations shared with processing and maintenance.
 
 ## Experiment and artifact inspection
 
@@ -26,20 +95,20 @@ supporting implementations live in the responsibility packages below it.
   and portable processed acquisitions. Shared by GUI and CLI. Descendant run
   metadata does not determine the selected root or its processing settings.
 
-- `checks/compatibility.py`: `inspect_run_compatibility()` inventories format/layout
-  problems; `require_current_run()` enforces the read-only boundary before migration.
-- `checks/artifacts.py`: `inspect_run()` compares recorded input revisions with
-  current files, propagates conflicts and builds the preflight report.
-- `checks/locations.py`: `inspect_locations()` checks portable state/settings
+- `integrity/structure/compatibility.py`: `inspect_run_compatibility()` inventories format/layout
+  problems; `workflows.planning.require_current_run()` enforces the read-only boundary before migration.
+- `integrity/artifacts/check.py`: `inspect_run()` compares recorded input revisions with
+  current files, propagates conflicts and returns an `ArtifactReport`, without selecting execution or predicting rebuild outputs.
+- `integrity/structure/locations.py`: `inspect_locations()` checks portable state/settings
   references and streams identity/tag columns from existing masters. It does not
   classify location differences as scientific provenance conflicts. Missing
   masters do not imply an update is needed.
-- `checks/decisions.py`: `apply_decision()` resolves explicit pre-run choices into
+- `workflows/planning/decisions.py`: `apply_decision()` resolves explicit pre-run choices into
   a settings copy without modifying artifacts.
-- `checks/planning.py`: shared workflow ordering and rebuild-source selection.
-- `checks/models.py`: compatibility reports, artifact records and preflight reports.
-- `checks/space.py`: shared free-space guard and raw/final-array output estimates.
-- `checks/pipeline.py`: count pending enabled outputs before pipeline execution.
+- `integrity/artifacts/impact.py`: shared dependency impact and source classification; execution settings remain in workflow planning.
+- `integrity/artifacts/models.py`: artifact records and inspection reports. Structure and Inputs own their report models; workflow planning owns the rebuild preview subtype.
+- `integrity/space/check.py`: read-only storage reports and raw/final-array output estimates. Workflow planning enforces the result before writes.
+- `workflows/planning/space.py`: count pending enabled outputs before pipeline execution.
 - `artifacts/provenance.py`: metadata reading, compatibility, input references and
   creation of output revision metadata. FIScH-specific logic stays out of scope_io.
 - `artifacts/paths.py`: locate current/compacted images and resolve viewer/tuner
@@ -88,7 +157,7 @@ than treating an empty label list as a different processing operation by itself.
 
 Format/layout status is separate from stale-result checks: a run can use the
 current format while some downstream results need attention.
-Execution completion is separate from both: `runtime/run_decision.py` uses
+Execution completion is separate from both: `integrity/completion/check.py` uses
 `decide_run()` to identify completed and pending work, while
 `runtime/scheduler/planning.py` selects enabled steps.
 
@@ -97,34 +166,48 @@ then pending steps check again through task preparation (conversion checks befor
 acquisition grouping). File-management planners and executors use the same
 space guard. Deleting retained history requires no extra data-copy budget.
 
-## File management
+## File management and maintenance planning
 
-Start with `file_management/api.py` for the run-wide actions. Its implementation
-is divided by responsibility:
+Cross-domain callers use `fisch.file_management.api` for file operations and
+`fisch.workflows.planning.api` for maintenance plans and sequencing. GUI/CLI
+presentation remains outside both. File-only actions do not launch processing.
 
-- `migration.py`: adopt existing results as compatible checkpoints while
-  preserving original metadata and recording unavailable historical lineage.
-- `relocation.py`: shared folder moves, known-path rebinding, table identifiers,
-  master-table condition tags and refresh. Location-only updates preserve portable
-  per-experiment Parquet bytes. It does not launch processing.
-- `transactions.py`: reversible file moves/replacements and failure rollback.
-- `rebuild.py`: reviewed numerical processing plans, series/step scope and
-  execution verification, including optional complete rebuilding after migration.
-  Full rebuilding retains backups, replaces final results, validates ordinary
-  provenance and removes superseded active filenames. `plan_required_rebuild()`
-  combines full reconstruction for migrated/compacted series with downstream-only
-  scopes for other stale series, leaving current experiments untouched.
-- `snapshots.py`: preserve a coherent result/state set before an explicit rebuild.
-- `run_history.py`: retain a complete original run folder before migration or path/tag updates;
-  restore its exact files, metadata and layout while retaining the displaced run.
-- `history.py`: inventory, restore and delete reviewed retained snapshots.
-- `compaction.py`: preview retained/removed artifacts, publish canonical outputs,
-  verify them and roll back failed publication. Its entry points are also exposed
-  through `file_management/api.py` for GUI/CLI callers.
+| Planning (`workflows/planning/`) | Execution (`fisch/file_management/`) |
+| --- | --- |
+| `api.py`: guarded plan entry points and reviewed processing invocation | `api.py`: execution operations, plan contracts and retained-history inventory |
+| `relocation.py`, `naming.py`: select moves, references and migration layout | `relocation.py`, `migration.py`, `naming.py`: execute moves, transform metadata/tables and retire old containers |
+| `compaction.py`: eligibility, exact kept/removed files, conflict review and optional rebuild sequence | `compaction.py`: recheck preview fingerprints/space, publish canonical files and roll back failures |
+| `reset.py`: validate originals, select removals and hold the lock across plan/apply | `reset.py`: execute those moves/removals and preserve partial-failure guidance |
+| `rebuild.py`: `ProcessingPlan`, numerical scope/settings, replacement selection, output/dependency verification, master rebuilding and upgrade sequence | `rebuild.py`: protected state/settings publication, pending-upgrade marker and superseded-file cleanup |
 
-Package initializers avoid eager imports of inspection/execution modules. Import
-the specific module or the file-management API instead of introducing a second
-set of module aliases at the workflow root.
+`file_management/models.py` owns `PortablePlan`, `CompactionPlan`,
+`CompactionSelection` and `ResetPlan`; they are executor input contracts shared
+with planners. `history.py` owns `Snapshot` and inventories/restores/deletes
+explicitly selected history. `snapshots.py` retains coherent experiment/state
+copies. `run_history.py` retains/restores complete run folders, excluding retained
+history from recursive copies. `transactions.py` remains the single rollback
+implementation.
+
+Rebuild orchestration supplies the files to keep and the settings to enable.
+`finalize_rebuild()` keeps its transaction open while the workflow verifies
+integrity, so a failed dependency check still restores the previous state,
+settings and superseded files. `protect_files()` likewise supports transactional
+master-table publication. Both are used inside the workflow's existing writer
+lock. Numerical tasks and table aggregation remain their existing implementations.
+
+`plan_required_rebuild()` combines full reconstruction for migrated/compacted
+series with downstream-only scopes for other stale series. Healthy experiments
+remain outside that scope. `compact_run()` coordinates review/rebuild/confirmation
+in workflow planning, then calls `apply_compaction()` with the accepted plan.
+
+`settings.loader.run_config()` is the single saved-settings/fallback loader shared
+by planning and presentation. Compatibility and free-space enforcement have a
+single implementation in `file_management/guards.py`. Its lightweight public
+guards are also re-exported through the existing workflow planning package:
+processing tasks must be able to import them while the numerical registry loads.
+The maintenance API lives in `workflows.planning.api` so these lightweight imports
+do not eagerly load rebuild orchestration. There are no adapters at the old
+`workflows/file_management/` path.
 
 ## Shared user interfaces
 
@@ -182,10 +265,10 @@ and can also be used independently:
 - `progress_bar` provides terminal progress and controlled log display.
 
 `fisch.pipeline` is the top-level processing entry point. Supporting workflow code
-is grouped into definitions, experiments, metadata, artifacts, file management
-and runtime execution. See the [workflow responsibility map](workflow_architecture.md)
-for module locations; `fisch.workflows.file_management.api` exposes file actions
-and compacting.
+is grouped into definitions, experiments, metadata, artifacts, planning
+and runtime execution, alongside the integrity and file-management domains. See the [workflow responsibility map](workflow_architecture.md)
+for module locations; `fisch.file_management.api` executes file actions and
+`fisch.workflows.planning.api` constructs plans and coordinates maintenance.
 
 
 ## Changing processing order

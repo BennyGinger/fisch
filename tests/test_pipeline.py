@@ -282,9 +282,9 @@ def isolate_artifact_inventory(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Isolate dispatch tests from artifact validation of their intentionally empty files.
     """
-    from fisch.workflows.checks.models import PreflightReport
+    from fisch.integrity.artifacts import ArtifactReport
     monkeypatch.setattr("fisch.pipeline.resolve_run_root", lambda root: root.resolve())
     monkeypatch.setattr("fisch.pipeline.require_current_run", lambda root: None)
     # This file tests dispatch/reporting with empty touched files.
-    monkeypatch.setattr('fisch.pipeline.inspect_run', lambda *args, **kwargs: PreflightReport((), (), (), ()))
+    monkeypatch.setattr('fisch.pipeline.inspect_run', lambda *args, **kwargs: ArtifactReport((), (), (), ()))
     monkeypatch.setattr('fisch.pipeline.refresh_branches', lambda state: None)

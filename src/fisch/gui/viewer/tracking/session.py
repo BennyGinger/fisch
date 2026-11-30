@@ -188,7 +188,7 @@ class TrackingViewerSession:
             self._started_from_image = False
         self.read_only = not compatible(self._reader.reader.metadata)
         if not self.read_only:
-            from fisch.workflows.checks.compatibility import require_current_source
+            from fisch.workflows.planning import require_current_source
             try:
                 require_current_source(self.source_path)
             except ValueError:

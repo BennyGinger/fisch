@@ -265,7 +265,7 @@ def test_loading_stale_results_warns_without_locking_current_format(current_wind
 
 @pytest.mark.parametrize('rebuild', [False, True])
 def test_migration_dialog_defaults_to_metadata_only(tmp_path, rebuild):
-    from fisch.workflows.file_management.relocation import PortablePlan
+    from fisch.file_management.relocation import PortablePlan
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QCheckBox, QDialog
     from fisch.gui.file_management.manager import confirm_migration
@@ -286,7 +286,7 @@ def test_manager_migrates_real_legacy_run_without_launching_processing(tmp_path:
     from PySide6.QtWidgets import QDialog, QLabel, QListWidget, QPushButton
     from test_file_management import legacy_run
     from fisch.gui.file_management.manager import manage_files
-    from fisch.workflows.checks.compatibility import inspect_run_compatibility
+    from fisch.integrity.structure import inspect_run_compatibility
     global _APP
     _APP = QApplication.instance() or QApplication([])
     adapter, old, pixels = legacy_run(tmp_path)
@@ -378,9 +378,9 @@ def test_optional_migration_rebuild_runs_the_complete_workflow(tmp_path: Path, m
     from PySide6.QtWidgets import QDialog, QPushButton
     from test_file_management import legacy_run, mock_rebuild_processing
     from fisch.gui.file_management.manager import manage_files
-    from fisch.workflows.file_management.rebuild import ProcessingPlan
-    from fisch.workflows.file_management.history import snapshots
-    from fisch.workflows.checks.artifacts import inspect_run
+    from fisch.workflows.planning.rebuild import ProcessingPlan
+    from fisch.file_management.history import snapshots
+    from fisch.integrity.artifacts import inspect_run
     from fisch.settings.loader import load_settings, run_settings_path
     from fisch.pipeline import start_pipeline
     global _APP
@@ -420,7 +420,7 @@ def test_optional_migration_rebuild_runs_the_complete_workflow(tmp_path: Path, m
     assert processing[0].action == 'rebuild' and processing[0].scope[state.workdir] == ('convert', 'bg_sub')
     assert state.migration_checkpoint is None
     np.testing.assert_array_equal(ScopeIO.from_path(state.artifact(cst.ARTI_IMG)).get_array().array, pixels + 1)
-    assert not inspect_run(tmp_path, load_settings(run_settings_path(tmp_path)), for_execution=False).conflicts
+    assert not inspect_run(tmp_path, load_settings(run_settings_path(tmp_path)), pre_run=False).conflicts
     assert len(snapshots(tmp_path)) == 2
 
 
@@ -460,7 +460,7 @@ def test_backup_icons_target_their_own_row(current_window: tuple[FischMainWindow
     from PySide6.QtCore import QItemSelectionModel
     from PySide6.QtWidgets import QPushButton
     from fisch.gui.file_management.manager import _history_panel
-    from fisch.workflows.file_management.history import Snapshot
+    from fisch.file_management.history import Snapshot
 
     entries = tuple(Snapshot(tmp_path / str(index), tmp_path, (), ()) for index in range(2))
     actions: list[tuple[str, tuple[int, ...]]] = []
@@ -615,7 +615,7 @@ def test_maintenance_failure_reports_the_actual_console_reason(current_window: t
     """
     Show the actual launch validation error rather than a generic file-review instruction.
     """
-    from fisch.workflows.file_management.rebuild import ProcessingPlan
+    from fisch.workflows.planning.rebuild import ProcessingPlan
 
     window, series = current_window
     steps = (str(cst.StepName.CONVERT),)

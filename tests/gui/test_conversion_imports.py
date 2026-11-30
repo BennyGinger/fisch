@@ -26,8 +26,8 @@ from fisch.gui.viewer.segmentation.window import SegmentationTunerWindow
 from fisch.pipeline import start_pipeline
 from fisch.settings.models import RegisterTimeSettings, SegmentSettings
 from fisch.tasks.common.table_results import save_parquet
-from fisch.workflows.checks.artifacts import inspect_run
-from fisch.workflows.checks.compatibility import require_current_source
+from fisch.integrity.artifacts import inspect_run
+from fisch.file_management.api import require_current_source
 from fisch.workflows.experiments import ExperimentState, discover_saved_states
 from fisch.workflows.experiments.conversion import imported_channel_names
 from fisch.workflows.definitions.inputs import configured_profile, resolve_inputs
@@ -151,7 +151,7 @@ def test_mixed_labels_are_suggestions_and_can_be_unified(tmp_path: Path) -> None
     adapter = SettingsAdapter()
     adapter.run_dir = str(root)
     adapter.set_field_value(cst.StepName.CONVERT, 'channel_labels', ['Unified'])
-    assert not inspect_run(root, adapter.as_mapping(), for_execution=False).conflicts
+    assert not inspect_run(root, adapter.as_mapping(), pre_run=False).conflicts
 
 
 def test_failed_combined_relabel_restores_every_acquisition(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -454,4 +454,4 @@ def test_real_conversion_uses_chosen_names_for_all_inputs(tmp_path: Path, reques
         image = state.artifact(cst.ARTI_IMG_RAW)
         assert image is not None and ScopeIO.from_path(image).channel_labels == [expected]
     assert path.read_bytes() == before
-    assert not inspect_run(root, adapter.as_mapping(), for_execution=False).conflicts
+    assert not inspect_run(root, adapter.as_mapping(), pre_run=False).conflicts

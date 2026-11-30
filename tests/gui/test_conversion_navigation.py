@@ -169,7 +169,7 @@ def test_reviewed_rebuild_validates_its_effective_included_steps(window: FischMa
     """
     Use the reviewed scope when it includes a required producer absent from the GUI draft.
     """
-    from fisch.workflows.file_management.rebuild import ProcessingPlan
+    from fisch.workflows.planning.rebuild import ProcessingPlan
 
     for step in (StepName.SEGMENT, StepName.TRACK):
         window._editors[step].enable_group.setChecked(False)
@@ -473,7 +473,7 @@ def isolate_settings_navigation_inventory(monkeypatch: pytest.MonkeyPatch) -> No
     """
     Isolate navigation/settings tests from metadata checks on empty image fixtures.
     """
-    from fisch.workflows.checks.models import RunCompatibility
+    from fisch.integrity.structure import RunCompatibility
     from fisch.workflows.experiments import discover_saved_states
     monkeypatch.setattr('fisch.gui.main_window.window.inspect_run_compatibility',
         lambda root: RunCompatibility(Path(root).resolve(), tuple(discover_saved_states(Path(root))), (),

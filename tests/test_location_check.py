@@ -12,12 +12,13 @@ from scope_io import ScopeIO
 from fisch.pipeline import start_pipeline
 from fisch.environment import constant as cst
 from fisch.environment.paths import experiment_state_path
-from fisch.workflows.checks.artifacts import inspect_run
-from fisch.workflows.checks.locations import inspect_locations
+from fisch.integrity.artifacts import inspect_run
+from fisch.integrity.structure import inspect_locations
 from fisch.workflows.experiments import ExperimentState, discover_saved_states, save_experiment_state
-from fisch.workflows.file_management import api
-from fisch.workflows.file_management.rebuild import rebuild_analysis_tables
-from fisch.workflows.checks.analysis import outdated_master_tables
+from fisch.workflows.planning import api as planning
+from fisch.file_management import api
+from fisch.workflows.planning.rebuild import rebuild_analysis_tables
+from fisch.integrity.artifacts import outdated_master_tables
 from fisch.workflows.artifacts.provenance import read_metadata
 from scope_io.writers.metadata_update import rewrite_metadata
 from test_file_management import legacy_run, mock_rebuild_processing
@@ -28,11 +29,11 @@ def test_moved_acquisition_updates_only_master_tags(tmp_path: Path) -> None:
     Detect moved condition folders, preserve portable table bytes, and clear the warning after updating.
     """
     legacy_run(tmp_path, masks=True)
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     state = api.migrate(migration)[0]
     assert not inspect_locations(tmp_path).needs_update
-    assert api.plan_update(tmp_path) is None
+    assert planning.plan_update(tmp_path) is None
     table = state.workdir / cst.QUANTI_NAME
     original = table.read_bytes()
     assert not any(name.startswith('condition_level_') for name in pd.read_parquet(table))
@@ -43,7 +44,7 @@ def test_moved_acquisition_updates_only_master_tags(tmp_path: Path) -> None:
     assert report.needs_update
     assert all(issue.path.name == cst.MASTER_QUANTI_NAME for issue in report.issues)
     assert 'treated/image/image_s1' in report.describe()
-    plan = api.plan_update(tmp_path)
+    plan = planning.plan_update(tmp_path)
     assert plan is not None
     api.update(plan)
     assert (moved / state.workdir.name / table.name).read_bytes() == original
@@ -51,7 +52,7 @@ def test_moved_acquisition_updates_only_master_tags(tmp_path: Path) -> None:
     assert master['condition_level_1'].tolist() == ['treated']
     assert master['experiment_id'].tolist() == ['treated/image/image_s1']
     assert not inspect_locations(tmp_path).needs_update
-    assert api.plan_update(tmp_path) is None
+    assert planning.plan_update(tmp_path) is None
 
 
 def test_absent_master_does_not_require_tag_update(tmp_path: Path) -> None:
@@ -59,7 +60,7 @@ def test_absent_master_does_not_require_tag_update(tmp_path: Path) -> None:
     Leave coherent portable experiments alone when no master has been generated.
     """
     legacy_run(tmp_path, masks=True)
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     state = api.migrate(migration)[0]
     (tmp_path / cst.MASTER_QUANTI_NAME).unlink()
@@ -67,7 +68,7 @@ def test_absent_master_does_not_require_tag_update(tmp_path: Path) -> None:
     moved.parent.mkdir()
     shutil.move(state.original_image.parent, moved)
     assert not inspect_locations(tmp_path).needs_update
-    assert api.plan_update(tmp_path) is None
+    assert planning.plan_update(tmp_path) is None
 
 
 def test_absolute_state_reference_can_be_updated_without_master(tmp_path: Path) -> None:
@@ -75,7 +76,7 @@ def test_absolute_state_reference_can_be_updated_without_master(tmp_path: Path) 
     Detect and repair nonportable state references even when no quantification exists.
     """
     legacy_run(tmp_path)
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     state = api.migrate(migration)[0]
     state_path = experiment_state_path(state.workdir)
@@ -83,7 +84,7 @@ def test_absolute_state_reference_can_be_updated_without_master(tmp_path: Path) 
     payload['artifacts'][cst.ARTI_RAW] = str(state.original_image)
     state_path.write_text(json.dumps(payload))
     assert inspect_locations(tmp_path).needs_update
-    plan = api.plan_update(tmp_path)
+    plan = planning.plan_update(tmp_path)
     assert plan is not None
     api.update(plan)
     assert not inspect_locations(tmp_path).needs_update
@@ -119,7 +120,7 @@ def test_required_rebuild_combines_scopes_and_leaves_healthy_series(tmp_path: Pa
     Fully reconstruct migrated results, update stale downstream work, and preserve healthy experiments.
     """
     adapter, _, _ = legacy_run(tmp_path)
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     migrated = api.migrate(migration)[0]
     stale = _current_series(migrated, 'image_s2', tmp_path)
@@ -129,19 +130,19 @@ def test_required_rebuild_combines_scopes_and_leaves_healthy_series(tmp_path: Pa
     before = {path: path.read_bytes() for path in healthy.workdir.iterdir() if path.is_file()}
     mock_rebuild_processing(monkeypatch, adapter)
     adapter.save_to_run_dir()
-    plan = api.plan_required_rebuild(tmp_path)
+    plan = planning.plan_required_rebuild(tmp_path)
     assert plan is not None
     assert plan.full_rebuild_series == (migrated.workdir,)
     assert plan.scope[stale.workdir] == (cst.StepName.BG_SUB,)
     assert healthy.workdir not in plan.scope
     assert cst.StepName.CONVERT in plan.scope[migrated.workdir]
-    api.update_downstream(plan, lambda selected: start_pipeline(adapter.save_to_run_dir(),
+    planning.update_downstream(plan, lambda selected: start_pipeline(adapter.save_to_run_dir(),
                                                                maintenance=selected, terminal_progress=False))
     assert all(path.read_bytes() == value for path, value in before.items())
     states = discover_saved_states(tmp_path)
     assert all(state.migration_checkpoint is None for state in states)
-    assert not inspect_run(tmp_path, adapter.as_mapping(), for_execution=False).conflicts
-    assert api.plan_required_rebuild(tmp_path) is None
+    assert not inspect_run(tmp_path, adapter.as_mapping(), pre_run=False).conflicts
+    assert planning.plan_required_rebuild(tmp_path) is None
 
 
 def test_compacted_experiment_requires_full_rebuild(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -151,35 +152,35 @@ def test_compacted_experiment_requires_full_rebuild(tmp_path: Path, monkeypatch:
     adapter, _, _ = legacy_run(tmp_path)
     mock_rebuild_processing(monkeypatch, adapter)
     adapter.save_to_run_dir()
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     api.migrate(migration)
 
-    def run(plan: api.ProcessingPlan) -> None:
+    def run(plan: planning.ProcessingPlan) -> None:
         """
         Execute the reviewed reconstruction through the ordinary pipeline.
         """
         start_pipeline(adapter.save_to_run_dir(), maintenance=plan, terminal_progress=False)
 
-    initial = api.plan_required_rebuild(tmp_path)
+    initial = planning.plan_required_rebuild(tmp_path)
     assert initial is not None
-    api.update_downstream(initial, run)
-    api.apply_compaction(api.plan_compaction(tmp_path))
+    planning.update_downstream(initial, run)
+    api.apply_compaction(planning.plan_compaction(tmp_path))
     state = discover_saved_states(tmp_path)[0]
     assert state.compacted
     assert not (state.workdir / cst.ARRAY_RAW).exists()
     assert (state.workdir / cst.ARRAY_NAME).is_file()
-    plan = api.plan_required_rebuild(tmp_path)
+    plan = planning.plan_required_rebuild(tmp_path)
     assert plan is not None
     assert plan.fully_rebuilds(state.workdir)
     assert cst.StepName.CONVERT in plan.scope[state.workdir]
-    api.update_downstream(plan, run)
+    planning.update_downstream(plan, run)
     current = discover_saved_states(tmp_path)[0]
     assert not current.compacted
     assert (current.workdir / cst.ARRAY_RAW).is_file()
     assert (current.workdir / cst.ARRAY_BGSUB).is_file()
     assert not (current.workdir / cst.ARRAY_NAME).exists()
-    assert api.plan_required_rebuild(tmp_path) is None
+    assert planning.plan_required_rebuild(tmp_path) is None
 
 
 def test_removed_experiments_can_refresh_an_orphan_master(tmp_path: Path) -> None:
@@ -187,7 +188,7 @@ def test_removed_experiments_can_refresh_an_orphan_master(tmp_path: Path) -> Non
     Clear a master whose last experiment was removed, retaining a restorable backup.
     """
     legacy_run(tmp_path, masks=True)
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     state = api.migrate(migration)[0]
     master = tmp_path / cst.MASTER_QUANTI_NAME

@@ -23,7 +23,7 @@ class IdentityRegistration:
         return np.asarray(array) + 1
 
 
-def test_intermediates_preserve_inputs_and_bypass_disabled_stage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_intermediates_preserve_inputs_and_bypass_disabled_stage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, historical_workflow_order: None) -> None:
     """
     Rerun the last image stage without reviewing nonexistent downstream results.
     """
@@ -49,7 +49,7 @@ def test_intermediates_preserve_inputs_and_bypass_disabled_stage(tmp_path: Path,
     channel = state.artifact(cst.ARTI_IMG_CHANNEL)
     time = state.artifact(cst.ARTI_IMG_TIME)
     bg = state.artifact(cst.ARTI_IMG_BGSUB)
-    assert [p.name for p in (raw, channel, time, bg)] == list(cst.IMAGE_STAGE_NAMES)
+    assert [p.name for p in (raw, channel, time, bg)] == [cst.ARRAY_RAW, cst.ARRAY_REG_CHANNEL, cst.ARRAY_REG_TIME, cst.ARRAY_BGSUB]
     np.testing.assert_array_equal(ScopeIO.from_path(raw).get_array().array, pixels)
     np.testing.assert_array_equal(ScopeIO.from_path(bg).get_array().array, pixels + 2.5)
     metadata = ScopeIO.from_path(bg).reader.metadata
@@ -75,7 +75,7 @@ def test_intermediates_preserve_inputs_and_bypass_disabled_stage(tmp_path: Path,
     assert ScopeIO.from_path(bg).reader.metadata.artifact.derived_from[0]["created_at"] == (
         ScopeIO.from_path(channel).reader.metadata.artifact.created_at)
     assert segmentation.read_bytes() == preserved
-    from fisch.workflows.checks.artifacts import inspect_run
+    from fisch.integrity.artifacts import inspect_run
     report = inspect_run(tmp_path, adapter.as_mapping())
     assert not report.needs_decision
     assert any("Bypassed step 'segment'" in warning for warning in report.warnings)
@@ -89,8 +89,8 @@ def test_real_artifacts_segmentation_tracking_and_analysis_provenance(tmp_path: 
     """
     from types import SimpleNamespace
     from fisch.workflows.artifacts.provenance import read_metadata
-    from fisch.workflows.file_management.compaction import compact_run
-    from fisch.workflows.checks.artifacts import inspect_run
+    from fisch.workflows.planning.compaction import compact_run
+    from fisch.integrity.artifacts import inspect_run
     class Segmenter:
         output_axis_order = 'TYX'
         def setup(self): pass

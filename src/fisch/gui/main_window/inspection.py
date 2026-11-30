@@ -3,8 +3,10 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fisch.workflows.checks.locations import LocationReport
-from fisch.workflows.checks.models import PreflightReport, RawInputReport, RunCompatibility
+from fisch.integrity.structure import LocationReport
+from fisch.integrity.inputs import RawInputReport
+from fisch.integrity.structure import RunCompatibility
+from fisch.integrity.artifacts import ArtifactReport
 
 
 @dataclass(frozen=True)
@@ -12,7 +14,7 @@ class RunInspection:
     """Carry inspected metadata to the GUI without repeating channel reads."""
 
     status: RunCompatibility | None = None
-    artifacts: PreflightReport | None = None
+    artifacts: ArtifactReport | None = None
     locations: LocationReport = field(default_factory=LocationReport)
     size: int = 0
     raw: RawInputReport | None = None

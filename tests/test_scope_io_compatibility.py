@@ -21,7 +21,7 @@ from fisch.tasks.convert import convert
 from fisch.workflows.artifacts.provenance import PARQUET_PROVENANCE_KEY, compatible, read_metadata
 from fisch.workflows.definitions.registry import REGISTRY
 from fisch.workflows.experiments import ExperimentState
-from fisch.workflows.file_management.relocation import PortablePlan, _provenance
+from fisch.file_management.relocation import PortablePlan, _provenance
 from fisch.workflows.metadata import PipelineMetadata
 
 

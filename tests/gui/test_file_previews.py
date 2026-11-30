@@ -24,9 +24,10 @@ from fisch.gui.file_preview.overview import run_overview
 from fisch.gui.file_preview.portable import portable_changes, portable_groups
 from fisch.gui.file_preview.processing import processing_groups
 from fisch.gui.file_preview.widget import FilePreviewWidget
-from fisch.workflows.file_management import api
-from fisch.workflows.file_management.relocation import PortablePlan
-from fisch.workflows.file_management.compaction import plan_compaction
+from fisch.workflows.planning import api as planning
+from fisch.file_management import api
+from fisch.file_management.relocation import PortablePlan
+from fisch.workflows.planning.compaction import plan_compaction
 from fisch.workflows.artifacts.provenance import read_metadata
 from scope_io import ScopeIO
 from test_file_management import legacy_run
@@ -62,7 +63,7 @@ def test_migration_preview_matches_published_names(tmp_path: Path) -> None:
     Derive rename arrows from ordered real moves and preserve the migration's pixels.
     """
     _, old, pixels = legacy_run(tmp_path)
-    plan = api.plan_migration(tmp_path)
+    plan = planning.plan_migration(tmp_path)
     assert plan is not None
     groups = portable_groups(plan)
     files = groups[0].files
@@ -85,7 +86,7 @@ def test_migration_preview_resolves_shared_files_once(tmp_path: Path, monkeypatc
     import fisch.gui.file_preview.portable as portable
 
     legacy_run(tmp_path)
-    plan = api.plan_migration(tmp_path)
+    plan = planning.plan_migration(tmp_path)
     assert plan is not None
     plan = replace(plan, states=plan.states * 3, series_moves=plan.series_moves * 3)
     calls: Counter[Path] = Counter()
@@ -113,7 +114,7 @@ def test_migration_preview_prepares_groups_without_blocking_gui(tmp_path: Path, 
 
     app = _application()
     legacy_run(tmp_path)
-    plan = api.plan_migration(tmp_path)
+    plan = planning.plan_migration(tmp_path)
     assert plan is not None
     released = Event()
     timer = QTimer()
@@ -162,7 +163,7 @@ def test_migration_action_plans_in_worker(tmp_path: Path, monkeypatch: pytest.Mo
 
     app = _application()
     legacy_run(tmp_path)
-    planner = api.plan_migration
+    planner = planning.plan_migration
     reviewed: list[PortablePlan] = []
 
     def plan_in_worker(root: Path) -> PortablePlan | None:
@@ -179,7 +180,7 @@ def test_migration_action_plans_in_worker(tmp_path: Path, monkeypatch: pytest.Mo
         assert QThread.currentThread() == app.thread()
         reviewed.append(plan)
 
-    monkeypatch.setattr(api, 'plan_migration', plan_in_worker)
+    monkeypatch.setattr(planning, 'plan_migration', plan_in_worker)
     monkeypatch.setattr(manager, 'confirm_migration', cancel_review)
     parent = QDialog()
     try:
@@ -195,13 +196,13 @@ def test_rebuild_preview_uses_profile_inputs_and_disabled_stage_bypass(tmp_path:
     Show actual planned outputs and bypass disabled registration stages in their arrows.
     """
     adapter, _, _ = legacy_run(tmp_path)
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     api.migrate(migration)
     adapter.set_step_enabled(cst.StepName.REGISTER_CHANNEL, True)
     adapter.set_step_enabled(cst.StepName.REGISTER_TIME, False)
     adapter.save_to_run_dir()
-    plan = api.plan_full_rebuild(tmp_path)
+    plan = planning.plan_full_rebuild(tmp_path)
     assert plan is not None
     before = {path: path.read_bytes() for path in tmp_path.rglob('*.tif')}
     group = processing_groups(plan)[0]
@@ -222,7 +223,7 @@ def test_path_update_lists_tables_and_expected_ids(tmp_path: Path) -> None:
     Explain experiment and master updates without reading or rerunning measurements.
     """
     legacy_run(tmp_path, masks=True)
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     api.migrate(migration)
     import pandas as pd
@@ -230,7 +231,7 @@ def test_path_update_lists_tables_and_expected_ids(tmp_path: Path) -> None:
     frame = pd.read_parquet(master)
     frame['condition_level_1'] = 'old condition'
     frame.to_parquet(master, index=False)
-    plan = api.plan_update(tmp_path)
+    plan = planning.plan_update(tmp_path)
     assert plan is not None
     changes = portable_changes(plan)
     table = next(item for item in changes if item.path.name == cst.MASTER_QUANTI_NAME)
@@ -250,7 +251,7 @@ def test_compaction_preview_keeps_final_and_marks_only_superseded_files(tmp_path
     Show the canonical rename once and match every other removal to the real plan.
     """
     legacy_run(tmp_path)
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     api.migrate(migration)
     plan = plan_compaction(tmp_path)
@@ -297,7 +298,7 @@ def test_compartment_and_manual_mask_preview_keeps_branch_roles(tmp_path: Path) 
     Show optional mb/cyto exports and preserve manual drawings when registration is bypassed.
     """
     adapter, _, _ = legacy_run(tmp_path, masks=True)
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     states = api.migrate(migration)
     state = states[0]
@@ -313,7 +314,7 @@ def test_compartment_and_manual_mask_preview_keeps_branch_roles(tmp_path: Path) 
     adapter.set_field_value(cst.StepName.EXTRACT, 'compartments', True)
     adapter.set_field_value(cst.StepName.EXTRACT, 'save_compartment_masks', True)
     adapter.save_to_run_dir()
-    plan = api.plan_full_rebuild(tmp_path)
+    plan = planning.plan_full_rebuild(tmp_path)
     assert plan is not None
     group = processing_groups(plan)[0]
     files = {item.path: item for item in group.files}
@@ -371,7 +372,7 @@ def test_migration_checkbox_projects_the_actual_full_rebuild(tmp_path: Path) -> 
 
     app = _application()
     legacy_run(tmp_path, masks=True)
-    plan = api.plan_migration(tmp_path)
+    plan = planning.plan_migration(tmp_path)
     assert plan is not None
     before = {path: path.read_bytes() for path in tmp_path.rglob('*') if path.is_file()}
     projected: list[PreviewGroup] = []
@@ -407,7 +408,7 @@ def test_migration_checkbox_projects_the_actual_full_rebuild(tmp_path: Path) -> 
     assert all(path.read_bytes() == data for path, data in before.items())
     assert set(before) == {path for path in tmp_path.rglob('*') if path.is_file()}
     api.migrate(plan)
-    rebuild = api.plan_full_rebuild(tmp_path)
+    rebuild = planning.plan_full_rebuild(tmp_path)
     assert rebuild is not None
     actual = processing_groups(rebuild)[0]
     operations = ('create', 'rebuild', 'remove')

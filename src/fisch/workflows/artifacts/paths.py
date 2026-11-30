@@ -61,7 +61,7 @@ def image_input_for(path: str | Path,
     Prefer the configured tuner input, then an available enabled upstream image.
     """
     # The task registry is needed for tuning, not for ordinary image viewing.
-    from fisch.workflows.definitions.registry import REGISTRY
+    from fisch.workflows.definitions.contracts import DEFINITIONS as REGISTRY
     source = Path(path).expanduser().resolve()
     directory = source if source.is_dir() else source.parent
     states = [state for state in discover_saved_states(directory.parent) if state.workdir == directory]

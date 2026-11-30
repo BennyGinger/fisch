@@ -1,8 +1,9 @@
-"""Artifact paths, provenance, consistency and manual-mask dependencies.
+"""Shared artifact storage, provenance and identity contracts."""
 
-Use ``checks`` for ordered input-revision checking and pre-run decisions;
-use ``branch_masks`` for REF/ROI geometry validation and metadata refresh.
-``provenance`` owns metadata/revision helpers; ``paths`` locates viewer inputs.
-"""
+from .branch_masks import geometry, is_branch
+from .checkpoints import checkpoint_complete
+from .provenance import compatible, read_metadata
+from .tables import MEMBERSHIP_KEY, analysis_membership, condition_values
 
-from __future__ import annotations
+__all__ = ["geometry", "is_branch", "checkpoint_complete", "compatible", "read_metadata",
+           "MEMBERSHIP_KEY", "analysis_membership", "condition_values"]

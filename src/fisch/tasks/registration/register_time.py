@@ -9,7 +9,7 @@ from fisch.settings.models import RegisterTimeSettings
 from fisch.tasks.common.artifact_results import save_step_result
 from fisch.tasks.common.preparation import load_input_reader, resolve_step_run
 from fisch.workflows.definitions.models import StepProfile
-from fisch.tasks.registration.registration_resolver import resolve_registration_plan
+from fisch.settings.registration import resolve_registration_plan
 from fisch.tasks.registration.tuned import load_tuning, reusable_model
 from fisch.workflows.runtime.errors import StepExecutionError
 

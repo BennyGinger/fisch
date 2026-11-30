@@ -13,8 +13,10 @@ from fisch.gui.main_window.window import FischMainWindow
 from fisch.gui.main_window.run_browser import COMPATIBLE_COLOR, OUTDATED_COLOR
 from fisch.gui.settings import SettingsAdapter
 from fisch.gui.theme import get_application
-from fisch.workflows.checks.locations import LocationIssue, LocationReport
-from fisch.workflows.checks.models import ArtifactRecord, PreflightReport, RawInputReport, RunCompatibility
+from fisch.integrity.structure import LocationIssue, LocationReport
+from fisch.integrity.inputs import RawInputReport
+from fisch.integrity.structure import RunCompatibility
+from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport
 from fisch.workflows.experiments import ExperimentState
 
 
@@ -66,9 +68,9 @@ def test_file_condition_labels_and_colors(window: FischMainWindow,
     if case in ('results', 'mixed', 'running'):
         record = ArtifactRecord(state.workdir / cst.MASK_SEG, cst.StepName.SEGMENT,
                                 None, 'Input revision differs.')
-        window._artifact_report = PreflightReport((record,), (), (), states)
+        window._artifact_report = ArtifactReport((record,), (), (), states)
     elif case == 'masters':
-        window._artifact_report = PreflightReport((), (), (), states,
+        window._artifact_report = ArtifactReport((), (), (), states,
                                                   outdated_masters=(tmp_path / cst.MASTER_QUANTI_NAME,))
     if case in ('paths', 'mixed', 'running'):
         window._location_report = LocationReport((LocationIssue(tmp_path / cst.MASTER_QUANTI_NAME,

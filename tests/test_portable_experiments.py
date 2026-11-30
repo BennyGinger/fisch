@@ -9,7 +9,7 @@ from fisch.environment.paths import experiment_state_path, experiment_cache
 from fisch.gui.settings import SettingsAdapter
 from fisch.pipeline import start_pipeline
 from fisch.workflows.experiments import discover_saved_states
-from fisch.tasks.analysis.aggregate import _condition_values
+from fisch.workflows.artifacts.tables import condition_values
 
 
 def prepared(tmp_path):
@@ -35,7 +35,7 @@ def test_conversion_group_and_move_are_portable(tmp_path):
     assert experiment_state_path(state.workdir).is_file()
     assert not (state.workdir / 'experiment_state.json').exists()
     assert state.analysis_experiment_id == 'control/image/image_s1'
-    assert _condition_values(state, run) == ('control',)
+    assert condition_values(state, run) == ('control',)
     moved = tmp_path / 'moved'
     shutil.move(run, moved)
     restored = discover_saved_states(moved)[0]
@@ -60,7 +60,8 @@ def test_grouping_is_idempotent_and_collision_keeps_source(tmp_path):
 
 def test_run_root_and_mixed_status(tmp_path):
     from fisch.workflows.experiments.roots import resolve_run_root
-    from fisch.workflows.checks.compatibility import inspect_run_compatibility, require_current_run
+    from fisch.integrity.structure import inspect_run_compatibility
+    from fisch.file_management.api import require_current_run
     adapter, state = prepared(tmp_path)
     assert resolve_run_root(state.workdir) == tmp_path
     assert resolve_run_root(state.workdir.parent) == tmp_path
@@ -124,8 +125,9 @@ def old_layout(root):
 
 def test_layout_upgrade_and_tag_refresh_preserve_measurements(tmp_path):
     import pandas as pd
-    from fisch.workflows.file_management.relocation import plan_portable_update, apply_portable_update
-    from fisch.workflows.checks.compatibility import inspect_run_compatibility
+    from fisch.workflows.planning.relocation import plan_portable_update
+    from fisch.file_management.relocation import apply_portable_update
+    from fisch.integrity.structure import inspect_run_compatibility
     old = old_layout(tmp_path)
     plan = plan_portable_update(tmp_path, upgrade=True)
     assert not plan.rebuild
@@ -149,8 +151,9 @@ def test_layout_upgrade_and_tag_refresh_preserve_measurements(tmp_path):
 
 
 def test_layout_failure_rolls_back_moves_and_state(tmp_path, monkeypatch):
-    from fisch.workflows.file_management.relocation import plan_portable_update, apply_portable_update
-    import fisch.workflows.file_management.relocation as portable
+    from fisch.workflows.planning.relocation import plan_portable_update
+    from fisch.file_management.relocation import apply_portable_update
+    import fisch.file_management.relocation as portable
     old = old_layout(tmp_path)
     source = old.original_image
     state_bytes = (old.workdir / 'experiment_state.json').read_bytes()
@@ -164,17 +167,18 @@ def test_layout_failure_rolls_back_moves_and_state(tmp_path, monkeypatch):
 
 
 def test_history_restore_delete_and_compact_hint(tmp_path):
-    from fisch.workflows.file_management.relocation import plan_portable_update, apply_portable_update
-    from fisch.workflows.file_management.history import snapshots, restore_history, delete_history
-    from fisch.workflows.file_management.snapshots import preserve_replaced_results
-    from fisch.workflows.checks.models import ArtifactRecord, PreflightReport
+    from fisch.workflows.planning.relocation import plan_portable_update
+    from fisch.file_management.relocation import apply_portable_update
+    from fisch.file_management.history import snapshots, restore_history, delete_history
+    from fisch.file_management.snapshots import preserve_replaced_results
+    from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport
     from fisch.workflows.artifacts.provenance import read_metadata
-    from fisch.workflows.file_management.compaction import plan_compaction
+    from fisch.workflows.planning.compaction import plan_compaction
     adapter, state = prepared(tmp_path)
     image = state.artifact(cst.ARTI_IMG_RAW)
     old_stamp = read_metadata(image).artifact.created_at
-    report = PreflightReport((ArtifactRecord(image, cst.StepName.CONVERT, read_metadata(image), legacy=True),), (), (), (state,))
-    preserve_replaced_results(report)
+    report = ArtifactReport((ArtifactRecord(image, cst.StepName.CONVERT, read_metadata(image), legacy=True),), (), (), (state,))
+    preserve_replaced_results(report.states)
     reader = ScopeIO.from_path(state.original_image)
     payload = reader.build_payload(export_channels='all', artifact_type=cst.ARTI_IMG_RAW,
         custom_metadata={'pipeline_meta': {'version': '5.0.0'}}).new_revision()
@@ -197,9 +201,10 @@ def test_history_restore_delete_and_compact_hint(tmp_path):
 def test_upgrade_rebuild_is_explicit_and_cancellation_stays_read_only(tmp_path):
     import json
     from dataclasses import replace
-    from fisch.workflows.file_management.relocation import plan_portable_update, apply_portable_update
-    from fisch.workflows.file_management.rebuild import finish_upgrade
-    from fisch.workflows.checks.compatibility import inspect_run_compatibility
+    from fisch.workflows.planning.relocation import plan_portable_update
+    from fisch.file_management.relocation import apply_portable_update
+    from fisch.workflows.planning.rebuild import finish_upgrade
+    from fisch.integrity.structure import inspect_run_compatibility
     from fisch.workflows.experiments.serialization import serialize_experiment_state
     from fisch.workflows.runtime.errors import PipelineCancelled
     from scope_io.writers.metadata_update import rewrite_metadata
@@ -269,8 +274,9 @@ def test_mixed_upgrade_does_not_rebuild_current_acquisition(tmp_path):
     import json
     from dataclasses import replace
     from fisch.workflows.experiments.serialization import serialize_experiment_state
-    from fisch.workflows.file_management.relocation import plan_portable_update, apply_portable_update
-    from fisch.workflows.file_management.rebuild import finish_upgrade
+    from fisch.workflows.planning.relocation import plan_portable_update
+    from fisch.file_management.relocation import apply_portable_update
+    from fisch.workflows.planning.rebuild import finish_upgrade
     from fisch.workflows.artifacts.provenance import read_metadata
     from scope_io.writers.metadata_update import rewrite_metadata
     adapter, current = prepared(tmp_path)
@@ -296,7 +302,8 @@ def test_mixed_upgrade_does_not_rebuild_current_acquisition(tmp_path):
 
 
 def test_explicit_branch_alignment_review_keeps_drawing_pixels(tmp_path):
-    from fisch.workflows.file_management.rebuild import geometry_reviews, accept_reviewed_geometry
+    from fisch.workflows.planning.rebuild import geometry_reviews
+    from fisch.file_management.rebuild import accept_reviewed_geometry
     from fisch.workflows.artifacts.branch_masks import geometry
     from fisch.workflows.artifacts.provenance import read_metadata
     from scope_io.writers.metadata_update import rewrite_metadata

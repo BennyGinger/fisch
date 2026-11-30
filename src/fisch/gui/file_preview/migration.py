@@ -7,7 +7,7 @@ from fisch.gui.file_preview.models import PreviewGroup
 from fisch.gui.file_preview.portable import portable_groups
 from fisch.gui.file_preview.processing import migration_rebuild_groups
 from fisch.gui.file_preview.widget import FilePreviewWidget
-from fisch.workflows.file_management.relocation import PortablePlan
+from fisch.file_management.api import PortablePlan
 
 
 class MigrationPreviewWidget(QWidget):

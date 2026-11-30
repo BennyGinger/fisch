@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 from PySide6.QtCore import QRectF, QSize, QObject, QPersistentModelIndex, QDir, QModelIndex, Qt, Signal, Slot
-from fisch.workflows.checks.models import RunCompatibility
+from fisch.integrity.structure import RunCompatibility
 from fisch.workflows.experiments import ExperimentState
 from fisch.workflows.experiments.exclusion import selected_experiments
 from pathlib import Path

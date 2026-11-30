@@ -11,8 +11,9 @@ from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton
 from fisch.environment import constant as cst
 from fisch.gui.file_management.guidance import FileGuidanceWidget, file_guidance
 from fisch.gui.file_management.manager import manage_files
-from fisch.workflows.checks.locations import LocationIssue, LocationReport
-from fisch.workflows.checks.models import ArtifactRecord, PreflightReport, RunCompatibility
+from fisch.integrity.structure import LocationIssue, LocationReport
+from fisch.integrity.structure import RunCompatibility
+from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport
 from fisch.workflows.experiments import ExperimentState
 
 
@@ -43,7 +44,7 @@ def test_master_guidance_explains_reuse_and_lists_affected_tables(tmp_path: Path
     Describe changed analysis membership without suggesting a new image-processing run.
     """
     master = tmp_path / cst.MASTER_QUANTI_NAME
-    report = PreflightReport((), (), (), (), outdated_masters=(master,))
+    report = ArtifactReport((), (), (), (), outdated_masters=(master,))
     guidance = file_guidance(_status(tmp_path), report, LocationReport())
     assert 'master tables are out of date' in guidance.summary
     assert 'experiments' in guidance.summary
@@ -59,7 +60,7 @@ def test_common_guidance_retains_the_reason_and_next_action(tmp_path: Path, case
     Explain common states with actionable sentences and affected-file details.
     """
     status = _status(tmp_path)
-    report: PreflightReport | None = None
+    report: ArtifactReport | None = None
     locations = LocationReport()
     reviews: tuple[tuple[Path, Path], ...] = ()
     input_problem = ''
@@ -73,7 +74,7 @@ def test_common_guidance_retains_the_reason_and_next_action(tmp_path: Path, case
     elif case == 'processing':
         record = ArtifactRecord(status.states[0].workdir / cst.ARRAY_BGSUB, cst.StepName.BG_SUB,
                                 None, 'Input revision differs: proc_array_raw.tif')
-        report = PreflightReport((record,), (), (), status.states)
+        report = ArtifactReport((record,), (), (), status.states)
         expected = ('older inputs', 'would recalculate the affected files', str(record.path))
     elif case == 'locations':
         path = tmp_path / cst.MASTER_QUANTI_NAME
@@ -101,7 +102,7 @@ def test_guidance_preserves_multiple_simultaneous_issues(tmp_path: Path) -> None
     status = _status(tmp_path)
     record = ArtifactRecord(status.files[0], cst.StepName.CONVERT, None, 'Processing settings differ')
     locations = LocationReport((LocationIssue(tmp_path / 'state.json', 'Old artifact path', ()),))
-    guidance = file_guidance(status, PreflightReport((record,), (), (), status.states), locations,
+    guidance = file_guidance(status, ArtifactReport((record,), (), (), status.states), locations,
                              input_warning='Expected 3 channels, got 2 channel labels')
     assert 'older inputs' in guidance.summary and 'condition tags' in guidance.summary
     assert 'channel labels' in guidance.summary
@@ -141,13 +142,13 @@ def test_manager_combines_master_status_and_relevant_action(tmp_path: Path, monk
     app = _application()
     status = _status(tmp_path)
     master = tmp_path / cst.MASTER_QUANTI_NAME
-    report = PreflightReport((), (), (), status.states, outdated_masters=(master,))
+    report = ArtifactReport((), (), (), status.states, outdated_masters=(master,))
     monkeypatch.setattr('fisch.gui.file_management.manager.inspect_run_compatibility', lambda root: status)
     monkeypatch.setattr('fisch.gui.file_management.manager.inspect_run', lambda *args, **kwargs: report)
     monkeypatch.setattr('fisch.gui.file_management.manager.inspect_locations', lambda *args: LocationReport())
     monkeypatch.setattr('fisch.gui.file_management.manager.snapshots', lambda *args: ())
     monkeypatch.setattr('fisch.gui.file_management.manager.geometry_reviews', lambda *args: ())
-    monkeypatch.setattr('fisch.gui.file_management.manager.api.can_compact', lambda *args: False)
+    monkeypatch.setattr('fisch.gui.file_management.manager.planning.can_compact', lambda *args: False)
 
     def inspect() -> None:
         """

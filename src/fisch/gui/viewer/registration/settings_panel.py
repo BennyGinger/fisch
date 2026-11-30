@@ -10,7 +10,7 @@ from fisch.gui.settings.wheel_widgets import FocusWheelComboBox, FocusWheelSpinB
 from fisch.settings.models import RegisterChannelSettings, RegisterTimeSettings
 from fisch.environment.constant import RegistrationContext, StepName
 from fisch.gui.settings.adapter import field_tooltip
-from fisch.tasks.registration.registration_resolver import resolve_registration_plan
+from fisch.settings.registration import resolve_registration_plan
 from fisch.tasks.registration.tuned import Mode, RegistrationSettings
 
 

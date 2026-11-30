@@ -13,9 +13,9 @@ from fisch.workflows.definitions.inputs import configured_profile
 from fisch.workflows.definitions.models import StepProfile
 from fisch.workflows.definitions.registry import REGISTRY
 from fisch.workflows.experiments import ExperimentState, discover_saved_states
-from fisch.workflows.file_management.compaction import run_config
-from fisch.workflows.file_management.rebuild import ProcessingPlan, execution_config, full_rebuild_scope
-from fisch.workflows.file_management.relocation import PortablePlan
+from fisch.settings.loader import run_config
+from fisch.workflows.planning.api import ProcessingPlan, execution_config, full_rebuild_scope
+from fisch.file_management.api import PortablePlan
 from fisch.gui.file_preview.portable import portable_groups
 
 

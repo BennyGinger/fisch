@@ -13,7 +13,7 @@ from fisch.environment.constant import WORKFLOW_ORDER, StepName
 from fisch.environment.paths import ACQUISITION_METADATA_DIR_NAME
 from fisch.gui.settings import SettingsAdapter
 from fisch.pipeline import start_pipeline
-from fisch.workflows.checks.raw_inputs import inspect_raw_inputs
+from fisch.integrity.inputs import inspect_raw_inputs
 from fisch.workflows.experiments.acquisitions import group_acquisition
 from fisch.workflows.experiments import discover_saved_states
 
@@ -69,7 +69,7 @@ def test_duplicate_stems_only_change_planned_folders_in_same_parent(tmp_path: Pa
     for path in files:
         path.parent.mkdir(exist_ok=True)
         path.touch()
-    monkeypatch.setattr("fisch.workflows.checks.raw_inputs.ScopeIO.from_path",
+    monkeypatch.setattr("fisch.integrity.inputs.raw.ScopeIO.from_path",
                         lambda path: SimpleNamespace(reader=SimpleNamespace(
                             channel_count=2, channel_colors=None, split_series=lambda: [SimpleNamespace(axes="YX", shape=(8, 8))])))
     report = inspect_raw_inputs(tmp_path)
@@ -116,7 +116,7 @@ def test_frame_counts_use_headers_for_every_series(tmp_path: Path, monkeypatch: 
     source.touch()
     series = [SimpleNamespace(axes="CYX", shape=(2, 8, 8)),
               SimpleNamespace(axes="TCYX", shape=(5, 2, 8, 8))]
-    monkeypatch.setattr("fisch.workflows.checks.raw_inputs.ScopeIO.from_path",
+    monkeypatch.setattr("fisch.integrity.inputs.raw.ScopeIO.from_path",
                         lambda path: SimpleNamespace(reader=SimpleNamespace(
                             channel_count=2, channel_colors=None, split_series=lambda: series)))
     report = inspect_raw_inputs(tmp_path)

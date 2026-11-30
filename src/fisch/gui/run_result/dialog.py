@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QDialog, QDialogButtonBox, QGridLayout, QLabel, QP
 
 from fisch.gui.dialogs import size_resizable_dialog
 from fisch.gui.run_result.report import ReportDialog
-from fisch.workflows.file_management.api import can_compact
+from fisch.workflows.planning.api import can_compact
 from fisch.workflows.runtime.progress.outcome import RunOutcome, RunResult
 
 

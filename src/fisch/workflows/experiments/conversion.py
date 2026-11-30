@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fisch.environment import constant as cst
 from fisch.workflows.artifacts.provenance import read_metadata
-from fisch.workflows.checks.models import RawInputReport
+from fisch.integrity.inputs import RawInputReport
 from fisch.workflows.experiments.model import ExperimentState
 
 

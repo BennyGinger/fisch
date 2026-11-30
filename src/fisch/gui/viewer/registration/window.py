@@ -27,7 +27,7 @@ from fisch.settings.loader import run_settings_path
 from fisch.settings.models import RegisterChannelSettings, RegisterTimeSettings
 from fisch.tasks.registration.tuned import Mode, RegistrationSettings, load_tuning
 from fisch.tasks.registration.tuning import RegistrationPreview, RegistrationTuningSession
-from fisch.tasks.registration.registration_resolver import resolve_registration_plan
+from fisch.settings.registration import resolve_registration_plan
 
 
 class RegistrationTunerWindow(ImageToolWindow):

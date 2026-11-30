@@ -23,7 +23,7 @@ from stackalign.constants import Method
 from fisch.environment.paths import ensure_metadata_directory, experiment_tuning
 from fisch.interaction.crop import CropBounds, validate_crop
 from fisch.settings.models import RegisterChannelSettings, RegisterTimeSettings
-from fisch.tasks.registration.registration_resolver import resolve_registration_plan
+from fisch.settings.registration import resolve_registration_plan
 
 
 Mode = Literal["time", "channel"]

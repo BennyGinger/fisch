@@ -104,3 +104,21 @@ def branch_files(directory: Path, template: str) -> list[Path]:
     """
     patterns = (template, template.replace(PREFIX, LEGACY_PREFIX, 1))
     return [path for pattern in patterns for path in sorted(directory.glob(pattern.format(label='*'))) if path.is_file()]
+
+
+def is_history(path: Path, root: Path) -> bool:
+    """
+    Exclude retained snapshots and transaction workspaces from active discovery.
+    """
+    parts = path.relative_to(root).parts
+    return any(part in INTERNAL_DIRECTORIES for part in parts) and any(
+        part in HISTORY_DIRECTORIES or part.startswith('file_update_') for part in parts)
+
+
+def legacy_paths(root: Path) -> tuple[Path, ...]:
+    """
+    Find active legacy files and metadata containers, leaving backups inspectable.
+    """
+    return tuple(path for path in root.rglob('*') if not is_history(path, root)
+                 and is_legacy_name(path.name)
+                 and (path.is_file() or path.is_dir() and any(path.iterdir())))

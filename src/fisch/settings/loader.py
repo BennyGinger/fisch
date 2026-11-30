@@ -118,3 +118,17 @@ def resolve_step_params(step_name: str, step_config: Mapping[str, Any]) -> dict[
             raise ValueError("Define segmentation channels only once.")
         resolved["channels"] = step_config["channels"]
     return resolved
+
+
+def run_config(root: Path) -> dict[str, Any]:
+    """
+    Load saved run settings or infer enabled steps from completed experiments.
+    """
+    from fisch.environment import constant as cst
+    from fisch.workflows.experiments import active_states, discover_saved_states
+    path = run_settings_path(root)
+    if path.is_file():
+        return load_settings(path)
+    states = active_states(discover_saved_states(root))
+    return {step: {"enabled": any(step in state.completed_steps for state in states), "params": {}}
+            for step in cst.WORKFLOW_ORDER}

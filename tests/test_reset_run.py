@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fisch.environment import constant as cst
 from fisch.workflows.experiments import ExperimentState, save_experiment_state
-from fisch.workflows.file_management.reset import plan_reset, reset_run
+from fisch.workflows.planning.reset import plan_reset, reset_run
 from fisch.channel_labels.lock import run_write_guard
 
 

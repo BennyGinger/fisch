@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from fisch.gui.main_window.window import FischMainWindow
 from fisch.gui.settings import SettingsAdapter
-from fisch.workflows.checks.models import RawInputReport
+from fisch.integrity.inputs import RawInputReport
 from fisch.environment.constant import StepName
 
 

@@ -17,7 +17,7 @@ from fisch.interaction import FischImageSession
 from fisch.interaction.crop import CropBounds, validate_crop
 from fisch.interaction.planes import disk_empty
 from fisch.settings.models import RegisterChannelSettings, RegisterTimeSettings
-from fisch.tasks.registration.registration_resolver import resolve_registration_plan
+from fisch.settings.registration import resolve_registration_plan
 from fisch.tasks.registration.tuned import Mode, RegistrationSettings, TunedRegistration
 from fisch.tasks.registration.tuned import fitting_signature, full_image_model, load_tuning, save_tuning
 

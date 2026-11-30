@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 from collections.abc import Callable
-from fisch.workflows.checks.models import PreflightReport
-from fisch.workflows.file_management.rebuild import ProcessingPlan
+from fisch.integrity.artifacts import ArtifactReport
+from fisch.workflows.planning.api import ProcessingPlan
 from fisch.workflows.runtime.interactive.messages import MaskCollectionRequest, TrackEditRequest, TrackEditOutcome
 from pathlib import Path
 import sys
@@ -37,7 +37,7 @@ class _PipelineSignals(QObject):
 
 def run_pipeline_cli(settings_path: Path,
                      *,
-                     artifact_decision: Callable[[PreflightReport], str] | None = None,
+                     artifact_decision: Callable[[ArtifactReport], str] | None = None,
                      upgrading: bool = False,
                      maintenance: ProcessingPlan | None = None,
                      show_completion: bool = True,

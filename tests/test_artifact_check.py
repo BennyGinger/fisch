@@ -8,9 +8,9 @@ import tifffile
 
 from fisch.environment import constant as cst
 from fisch.gui.settings import SettingsAdapter
-from fisch.workflows.checks.artifacts import inspect_run
-from fisch.workflows.checks.decisions import apply_decision
-from fisch.workflows.checks.models import ArtifactRecord, PreflightReport
+from fisch.integrity.artifacts import inspect_run
+from fisch.workflows.planning import apply_decision
+from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport
 from fisch.settings.resolution import apply_overwrite_cascade
 from fisch.workflows.experiments import ExperimentState, save_experiment_state
 
@@ -40,7 +40,7 @@ def test_overwrite_review_requires_existing_downstream_results(tmp_path: Path,
         dependent.parent.mkdir(exist_ok=True)
         dependent.touch()
     records = (ArtifactRecord(source, selected, None), ArtifactRecord(dependent, other, None))
-    report = PreflightReport(records, (selected,), (other,) if selected == cst.StepName.BG_SUB else (), ())
+    report = ArtifactReport(records, (selected,), (other,) if selected == cst.StepName.BG_SUB else (), ())
     assert report.needs_decision is review
 
 
@@ -56,7 +56,7 @@ def test_overwrite_review_preserves_drawing_geometry_dependencies(tmp_path: Path
     drawing = tmp_path / "proc_ref_edge.tif"
     image.touch()
     drawing.touch()
-    report = PreflightReport((ArtifactRecord(image, step, None), ArtifactRecord(drawing, None, None)),
+    report = ArtifactReport((ArtifactRecord(image, step, None), ArtifactRecord(drawing, None, None)),
                              (step,), (), ())
     assert report.needs_decision is review
 
@@ -106,7 +106,10 @@ def test_converted_run_with_unfinished_pipeline_has_no_artifact_conflicts(tmp_pa
     assert report.needs_decision
 
 
-def test_checker_detects_input_revisions_and_selected_only_scope(tmp_path):
+def test_checker_detects_input_revisions_and_selected_only_scope(tmp_path: Path, historical_workflow_order: None) -> None:
+    """
+    Detect changed input revisions and preserve a selected-only execution scope.
+    """
     source = tmp_path / "acquisition.tif"
     pixels = np.zeros((8, 8), dtype=np.uint16)
     tifffile.imwrite(source, pixels, photometric="minisblack", metadata={"axes": "YX"})

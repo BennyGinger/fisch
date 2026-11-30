@@ -3,7 +3,7 @@ from pathlib import Path
 from fisch.environment.constant import StepName
 from fisch.workflows.experiments import ExperimentState
 from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.runtime.run_decision import RunDecision, decide_run
+from fisch.integrity.completion import RunDecision, decide_run
 
 
 def _state_with_image(tmp_path: Path, *, completed: bool = False) -> ExperimentState:

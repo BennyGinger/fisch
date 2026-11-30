@@ -6,8 +6,8 @@ from fisch.environment import constant as cst
 from fisch.environment.paths import backups_dir, experiment_state_path, STATE_FILENAME
 from fisch.gui.file_preview.models import FileChange
 from fisch.workflows.artifacts.branch_masks import is_branch
-from fisch.workflows.file_management.history import Snapshot
-from fisch.workflows.file_management.run_history import RUN_CONTENTS
+from fisch.file_management.api import Snapshot
+from fisch.file_management.api import RUN_CONTENTS
 
 
 def restoration_changes(root: Path, snapshot: Snapshot) -> tuple[FileChange, ...]:

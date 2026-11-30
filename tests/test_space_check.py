@@ -13,14 +13,16 @@ from fisch.environment.paths import experiment_state_path
 from fisch.gui.settings import SettingsAdapter
 from fisch.pipeline import start_pipeline
 from fisch.tasks.common.preparation import resolve_step_run
-from fisch.workflows.checks import space
-from fisch.workflows.checks.pipeline import require_pipeline_space
+from fisch.integrity.space import check as space
+from fisch.workflows.planning import space as space_guards
+from fisch.workflows.planning.space import require_pipeline_space
 from fisch.workflows.definitions.registry import REGISTRY
 from fisch.workflows.experiments import ExperimentState
-from fisch.workflows.file_management import api
-from fisch.workflows.file_management.compaction import plan_compaction
-from fisch.workflows.file_management.history import delete_history, restore_history, snapshots
-from fisch.workflows.file_management.rebuild import ProcessingPlan
+from fisch.workflows.planning import api as planning
+from fisch.file_management import api
+from fisch.workflows.planning.compaction import plan_compaction
+from fisch.file_management.history import delete_history, restore_history, snapshots
+from fisch.workflows.planning.rebuild import ProcessingPlan
 from test_file_management import legacy_run
 
 
@@ -71,7 +73,7 @@ def test_pending_output_estimate_respects_completion_and_overwrite(tmp_path: Pat
         """
         estimates.append(required)
 
-    monkeypatch.setattr(space, 'require_free_space', capture)
+    monkeypatch.setattr(space_guards, 'require_free_space', capture)
     config: dict[str, Any] = {cst.StepName.CONVERT: {'enabled': True, 'params': {}},
                               cst.StepName.BG_SUB: {'enabled': True, 'params': {}}}
     require_pipeline_space(tmp_path, [state], config)
@@ -105,7 +107,7 @@ def test_file_actions_stop_on_full_disk(tmp_path: Path, monkeypatch: pytest.Monk
     Reject reviewed writes and numerical callbacks while preserving active files.
     """
     legacy_run(tmp_path, masks=True)
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     state = api.migrate(migration)[0]
     image = state.artifact(cst.ARTI_IMG)
@@ -123,12 +125,12 @@ def test_file_actions_stop_on_full_disk(tmp_path: Path, monkeypatch: pytest.Monk
     _full_disk(tmp_path, monkeypatch)
     with pytest.raises(ValueError, match='Not enough disk space'):
         if action == 'update':
-            api.plan_update(tmp_path)
+            planning.plan_update(tmp_path)
         elif action == 'rebuild':
-            api.plan_full_rebuild(tmp_path)
+            planning.plan_full_rebuild(tmp_path)
         elif action == 'processing':
             plan = ProcessingPlan(tmp_path, 'rebuild', {state.workdir: ('convert',)}, ())
-            api.update_downstream(plan, calls.append)
+            planning.update_downstream(plan, calls.append)
         elif action == 'compact':
             plan_compaction(tmp_path)
         else:
@@ -143,7 +145,7 @@ def test_history_deletion_remains_available_on_full_disk(tmp_path: Path, monkeyp
     Allow users to reclaim retained-copy space without requiring another copy.
     """
     legacy_run(tmp_path)
-    migration = api.plan_migration(tmp_path)
+    migration = planning.plan_migration(tmp_path)
     assert migration is not None
     state = api.migrate(migration)[0]
     image = state.artifact(cst.ARTI_IMG)

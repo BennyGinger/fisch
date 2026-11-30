@@ -5,9 +5,10 @@ from pathlib import Path
 import pytest
 
 from fisch.environment.constant import StepName
-from fisch.workflows.checks.models import RawInputReport
-from fisch.workflows.checks.step_requirements import frame_count_summary, step_input_problems
-from fisch.workflows.checks.step_requirements import require_workflow_steps, workflow_step_problems
+from fisch.integrity.inputs import RawInputReport
+from fisch.integrity.inputs import frame_count_summary, step_input_problems
+from fisch.integrity.inputs import workflow_step_problems
+from fisch.workflows.planning.guards import require_workflow_steps
 
 
 @pytest.mark.parametrize("frames,channels,summary,affected", [

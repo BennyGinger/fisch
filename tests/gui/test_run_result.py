@@ -13,7 +13,7 @@ from fisch.gui.run_result.dialog import RunResultDialog, show_run_result
 from fisch.workflows.runtime.progress import RunProgress, StageStatus, WorkflowStage
 from fisch.workflows.runtime.progress.outcome import RunOutcome, RunResult, summarize_run
 from fisch.workflows.runtime.errors import PipelineCancelled
-from fisch.workflows.file_management.rebuild import ProcessingPlan
+from fisch.workflows.planning.rebuild import ProcessingPlan
 from fisch.cli.interactive import run_pipeline_cli
 from test_compaction import prepared
 

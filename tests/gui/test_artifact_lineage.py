@@ -14,7 +14,8 @@ from fisch.environment import constant as cst
 from fisch.gui.artifact_lineage import ArtifactLineageWidget, file_lineage, lineage_groups
 from fisch.gui.file_preview.models import PreviewGroup
 from fisch.gui.artifact_decisions import choose_artifacts
-from fisch.workflows.checks.models import ArtifactRecord, PreflightReport
+from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport
+from fisch.workflows.planning import PreflightReport
 
 
 _APP: QApplication | None = None
@@ -44,7 +45,7 @@ def test_saved_branches_and_overwrite_impact(tmp_path: Path) -> None:
     """
     raw, background, masks, extract, distance = (tmp_path / name for name in (
         "raw.tif", "background.tif", "masks.tif", "extract.parquet", "distance.parquet"))
-    report = PreflightReport((
+    report = ArtifactReport((
         _record(raw, cst.StepName.CONVERT, "../source.nd2"),
         _record(background, cst.StepName.BG_SUB, raw.name),
         _record(masks, cst.StepName.SEGMENT, background.name, problem="Input revision differs"),
@@ -70,7 +71,7 @@ def test_preserved_legacy_and_planned_outputs_have_no_invented_edges(tmp_path: P
     old, new = tmp_path / "proc_array.tif", tmp_path / cst.ARRAY_RAW
     metadata = ImageMetadata.from_dict({"artifact": {"derived_from": "old source"}})
     report = PreflightReport((ArtifactRecord(old, cst.StepName.CONVERT, metadata, "Old format", True),),
-                             (cst.StepName.CONVERT,), (), (), ((cst.StepName.CONVERT, new),))
+                             (cst.StepName.CONVERT,), (), (), rebuild_outputs=((cst.StepName.CONVERT, new),))
     graph = file_lineage(report, tmp_path)
     nodes = {node.path: node for node in graph.nodes}
     assert nodes[old].legacy
@@ -85,7 +86,7 @@ def test_experiment_scope_and_cyclic_metadata(tmp_path: Path) -> None:
     """
     first, second = tmp_path / "first", tmp_path / "second"
     a, b, unrelated = first / "a.tif", first / "b.tif", second / "other.tif"
-    report = PreflightReport((_record(a, cst.StepName.CONVERT, b.name),
+    report = ArtifactReport((_record(a, cst.StepName.CONVERT, b.name),
                               _record(b, cst.StepName.BG_SUB, a.name),
                               _record(unrelated, cst.StepName.CONVERT)), (), (), ())
     graph = file_lineage(report, first)
@@ -99,7 +100,7 @@ def test_widget_aggregates_experiments_and_lists_file_details(tmp_path: Path) ->
     """
     _application()
     first, second = tmp_path / "first" / "raw.tif", tmp_path / "second" / "raw.tif"
-    report = PreflightReport((_record(first, cst.StepName.CONVERT, problem="Changed input"),
+    report = ArtifactReport((_record(first, cst.StepName.CONVERT, problem="Changed input"),
                               _record(second, cst.StepName.CONVERT)), (), (), ())
     widget = ArtifactLineageWidget(report)
     try:
@@ -131,7 +132,7 @@ def test_horizontal_flow_keeps_parallel_analysis_branches(tmp_path: Path) -> Non
     _application()
     raw, background, masks, extract, distance = (tmp_path / name for name in (
         "raw.tif", "background.tif", "masks.tif", "extract.parquet", "distance.parquet"))
-    report = PreflightReport((
+    report = ArtifactReport((
         _record(raw, cst.StepName.CONVERT, "../source.nd2"),
         _record(background, cst.StepName.BG_SUB, raw.name),
         _record(masks, cst.StepName.SEGMENT, background.name),
@@ -162,7 +163,7 @@ def test_manual_masks_branch_from_geometry_not_intensity(tmp_path: Path, rerun: 
     # Inherited intensity provenance must not turn manual drawings into intensity dependents.
     drawing = metadata.new_revision([{"artifact_path": background.name}])
     registration = rerun if rerun != cst.StepName.BG_SUB else cst.StepName.REGISTER_TIME
-    report = PreflightReport((_record(raw, cst.StepName.CONVERT, "../original.nd2"),
+    report = ArtifactReport((_record(raw, cst.StepName.CONVERT, "../original.nd2"),
                               ArtifactRecord(registered, registration, metadata.new_revision()),
                               _record(background, cst.StepName.BG_SUB, registered.name),
                               ArtifactRecord(ref, None, drawing), ArtifactRecord(roi, None, drawing)),
@@ -187,7 +188,7 @@ def test_ctrl_wheel_zooms_but_ordinary_wheel_does_not(tmp_path: Path) -> None:
     Zoom in and out with Ctrl while preserving the ordinary scrolling gesture.
     """
     app = _application()
-    report = PreflightReport((_record(tmp_path / "raw.tif", cst.StepName.CONVERT),), (), (), ())
+    report = ArtifactReport((_record(tmp_path / "raw.tif", cst.StepName.CONVERT),), (), (), ())
     widget = ArtifactLineageWidget(report)
     widget.resize(800, 400)
     widget.show()
@@ -226,7 +227,7 @@ def test_overwrite_affected_created_and_kept_have_distinct_colors(tmp_path: Path
     report = PreflightReport((_record(raw, cst.StepName.CONVERT, '../source.nd2'),
                               _record(bg, cst.StepName.BG_SUB, raw.name)),
                              (cst.StepName.CONVERT,), (cst.StepName.BG_SUB, cst.StepName.SEGMENT), (),
-                             ((cst.StepName.SEGMENT, masks),))
+                             rebuild_outputs=((cst.StepName.SEGMENT, masks),))
     widget = ArtifactLineageWidget(report)
     try:
         actions = {stage.title: stage.action for stage in widget.overview.stages}
@@ -249,7 +250,7 @@ def test_many_experiments_share_one_lineage_index(tmp_path: Path, monkeypatch: p
         records.extend((_record(directory / cst.ARRAY_RAW, cst.StepName.CONVERT, '../source.nd2'),
                         _record(directory / cst.ARRAY_BGSUB, cst.StepName.BG_SUB, cst.ARRAY_RAW),
                         _record(directory / cst.MASK_SEG, cst.StepName.SEGMENT, cst.ARRAY_BGSUB)))
-    report = PreflightReport(tuple(records), (cst.StepName.BG_SUB,), (cst.StepName.SEGMENT,), ())
+    report = ArtifactReport(tuple(records), (cst.StepName.BG_SUB,), (cst.StepName.SEGMENT,), ())
     original = Path.resolve
     resolved = 0
 
@@ -275,14 +276,14 @@ def test_review_prepares_graph_in_background_and_widgets_on_main_thread(tmp_path
     Keep the wait screen responsive and reuse the prepared groups for Qt rendering.
     """
     app = _application()
-    report = PreflightReport((_record(tmp_path / cst.ARRAY_RAW, cst.StepName.CONVERT),),
+    report = ArtifactReport((_record(tmp_path / cst.ARRAY_RAW, cst.StepName.CONVERT),),
                              (cst.StepName.CONVERT,), (), ())
     release = Event()
     observed: dict[str, bool] = {}
     main_thread = get_ident()
     original_init = ArtifactLineageWidget.__init__
 
-    def prepare(value: PreflightReport) -> tuple[PreviewGroup, ...]:
+    def prepare(value: ArtifactReport) -> tuple[PreviewGroup, ...]:
         """
         Allow the GUI timer to observe progress before preparing presentation data.
         """
@@ -291,7 +292,7 @@ def test_review_prepares_graph_in_background_and_widgets_on_main_thread(tmp_path
             raise RuntimeError('GUI did not remain responsive')
         return lineage_groups(value)
 
-    def initialize(widget: ArtifactLineageWidget, value: PreflightReport, parent: QWidget | None = None, **kwargs: Any) -> None:
+    def initialize(widget: ArtifactLineageWidget, value: ArtifactReport, parent: QWidget | None = None, **kwargs: Any) -> None:
         """
         Verify widgets consume prepared data only on the GUI thread.
         """

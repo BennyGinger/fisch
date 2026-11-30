@@ -7,7 +7,7 @@ import pytest
 from fisch.environment.constant import StepName, WORKFLOW_ORDER
 from fisch.gui.settings import SettingsAdapter
 from fisch.pipeline import start_pipeline
-from fisch.workflows.file_management.rebuild import ProcessingPlan, execution_config
+from fisch.workflows.planning.rebuild import ProcessingPlan, execution_config
 from fisch.workflows.definitions.inputs import configured_profile
 from fisch.workflows.definitions.registry import REGISTRY
 

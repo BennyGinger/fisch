@@ -2,7 +2,7 @@
 
 from fisch.environment import constant as cst
 from fisch.gui.file_preview.models import PreviewFile, PreviewGroup, file_title
-from fisch.workflows.file_management.compaction import CompactionPlan
+from fisch.file_management.api import CompactionPlan
 
 
 def compaction_groups(plan: CompactionPlan) -> tuple[PreviewGroup, ...]:

@@ -12,7 +12,7 @@ from PySide6.QtGui import QColor, QIcon
 from PySide6.QtWidgets import QApplication
 
 from fisch.gui.main_window.run_browser import OUTDATED_COLOR, RunDirectoryBrowser
-from fisch.workflows.checks.models import RunCompatibility
+from fisch.integrity.structure import RunCompatibility
 from fisch.workflows.experiments import ExperimentState
 
 
@@ -184,7 +184,7 @@ def test_main_browser_toggle_and_analysis_rebuild(tmp_path: Path, monkeypatch: p
     from fisch.workflows.artifacts.provenance import read_metadata
     from fisch.workflows.definitions.registry import REGISTRY
     from fisch.workflows.experiments import load_experiment_state, save_experiment_state
-    from fisch.workflows.file_management.rebuild import ProcessingPlan
+    from fisch.workflows.planning.rebuild import ProcessingPlan
 
     app = _application()
     monkeypatch.setattr('fisch.gui.file_management.manager.run_file_task', lambda task, *args, **kwargs: task())

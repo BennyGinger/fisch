@@ -113,7 +113,7 @@ def test_gui_cannot_restore_hidden_editing_as_a_pipeline_step(main_window: Fisch
     """
     Prevent saved flags and reviewed maintenance scopes from reopening pipeline editing.
     """
-    from fisch.workflows.file_management.rebuild import ProcessingPlan
+    from fisch.workflows.planning.rebuild import ProcessingPlan
 
     main_window.adapter.set_step_enabled(cst.StepName.EDIT_TRACK, True)
     main_window._sync_identity()

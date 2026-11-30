@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fisch.workflows.checks.models import PreflightReport
+from fisch.integrity.artifacts import ArtifactReport
 from pathlib import Path
 import typer
 from fisch.cli.interactive import run_pipeline_cli
@@ -83,7 +83,7 @@ def compact_command(run_dir: Path = typer.Argument(..., help="Run directory to p
     from fisch.workflows.runtime.errors import PipelineCancelled
     app_instance = get_application()
     apply_dark_theme(app_instance)
-    def rebuild(report: PreflightReport) -> None:
+    def rebuild(report: ArtifactReport) -> None:
         """
         Return the current rebuild.
         """

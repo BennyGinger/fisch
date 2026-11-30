@@ -8,9 +8,9 @@ from scope_io import ScopeIO
 from fisch.workflows.experiments import ExperimentState, save_experiment_state, load_experiment_state
 from fisch.environment.constant import ARTI_RAW, StepName
 from fisch.workflows.definitions.models import StepProfile
-from fisch.workflows.runtime.run_decision import decide_run
+from fisch.integrity.completion import decide_run
 from fisch.workflows.runtime.errors import StepExecutionError
-from fisch.workflows.checks.space import require_processing_space
+from fisch.workflows.planning import require_processing_space
 from fisch.settings.models import ConvertSettings
 from fisch.workflows.artifacts.provenance import produced_metadata
 from scope_io.metadata.provenance import input_reference

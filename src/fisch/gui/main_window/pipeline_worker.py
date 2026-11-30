@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fisch.workflows.file_management.rebuild import ProcessingPlan
+from fisch.workflows.planning.api import ProcessingPlan
 from collections.abc import Callable
 from typing import Any
 import logging

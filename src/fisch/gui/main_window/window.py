@@ -5,10 +5,11 @@ from fisch.gui.theme import STEP_TAB_BAR_STYLE
 from fisch.gui.help.dialog import info_button, show_help
 from fisch.gui.settings.conversion_channels import ConversionChannelsWidget
 
-from fisch.workflows.checks.models import PreflightReport, RawInputReport
-from fisch.workflows.checks.raw_inputs import channel_label_warnings, inspect_raw_inputs
-from fisch.workflows.checks.step_requirements import frame_count_summary, step_input_problems, workflow_step_problems
-from fisch.workflows.file_management.rebuild import ProcessingPlan
+from fisch.integrity.inputs import RawInputReport
+from fisch.integrity.artifacts import ArtifactReport
+from fisch.integrity.inputs import channel_label_warnings, inspect_raw_inputs
+from fisch.integrity.inputs import frame_count_summary, step_input_problems, workflow_step_problems
+from fisch.workflows.planning.api import ProcessingPlan
 from fisch.workflows.runtime.interactive.messages import MaskCollectionRequest, TrackEditRequest, TrackEditOutcome
 import logging
 import psutil
@@ -31,9 +32,9 @@ from fisch.gui.run_result.dialog import show_run_result
 from fisch.gui.file_management.manager import manage_files
 from fisch.gui.file_management.guidance import FileGuidance, file_guidance
 from fisch.gui.file_management.tasks import run_file_task
-from fisch.workflows.file_management.reset import reset_run
+from fisch.workflows.planning.api import reset_run
 from fisch.workflows.runtime.progress.outcome import RunResult, summarize_run
-from fisch.workflows.checks.space import file_bytes
+from fisch.integrity.space import file_bytes
 from fisch.gui.main_window.run_browser import COMPATIBLE_COLOR, OUTDATED_COLOR, RunDirectoryBrowser
 from fisch.gui.main_window.logging import LogEmitter, QtLogHandler
 from fisch.gui.main_window.pipeline_worker import PipelineWorker
@@ -43,14 +44,14 @@ from fisch.gui.viewer.common.tuner_actions import CLOSE_WINDOW_STYLE
 from fisch.gui.main_window.progress_display import PipelineProgressWidget
 from fisch.gui.main_window.inspection import RunInspection
 from fisch.settings.models import BGSubSettings, RegisterChannelSettings, RegisterTimeSettings, SegmentSettings
-from fisch.tasks.registration.registration_resolver import resolve_registration_plan
+from fisch.settings.registration import resolve_registration_plan
 from fisch.settings.loader import run_settings_path, write_settings
 import tomlkit
 from fisch.workflows.experiments.roots import resolve_run_root
 from fisch.workflows.experiments import collect_supported_files
 from fisch.workflows.experiments.exclusion import active_raw_files, set_excluded
 from fisch.gui.artifact_decisions import choose_artifacts
-from fisch.workflows.checks.compatibility import inspect_run_compatibility
+from fisch.integrity.structure import inspect_run_compatibility
 from scope_io import ScopeIO
 from fisch.gui.theme import PREVIEW_BUTTON_STYLE
 from fisch.gui.parquet import open_parquet
@@ -61,10 +62,10 @@ from fisch.channel_labels import rename_settings_document
 from fisch.channel_labels import apply_labels, files_to_update
 from fisch.channel_labels.conversion import prepare_conversion_labels
 from fisch.workflows.experiments.conversion import imported_channel_names, needs_conversion
-from fisch.workflows.file_management.rebuild import execution_config
+from fisch.workflows.planning.api import execution_config
 from fisch.workflows.runtime.scheduler.planning import resolve_runtime_steps
-from fisch.workflows.checks.artifacts import inspect_run
-from fisch.workflows.checks.locations import LocationReport, inspect_locations
+from fisch.workflows.planning import inspect_preflight as inspect_run
+from fisch.integrity.structure import LocationReport, inspect_locations
 
 
 _PHASE_STEPS = (
@@ -1471,7 +1472,7 @@ class FischMainWindow(QMainWindow):
         thread.start()
 
     @Slot(object)
-    def _artifact_decision_requested(self, report: PreflightReport) -> None:
+    def _artifact_decision_requested(self, report: ArtifactReport) -> None:
         """
         Artifact decision requested.
         """
@@ -1492,7 +1493,7 @@ class FischMainWindow(QMainWindow):
             return RunInspection()
         status = inspect_run_compatibility(root)
         size = file_bytes(root.rglob('*'))
-        artifacts = inspect_run(root, config, for_execution=False) if not status.outdated else None
+        artifacts = inspect_run(root, config, pre_run=False) if not status.outdated else None
         locations = inspect_locations(root, status.states) if not status.outdated else LocationReport()
         raw = inspect_raw_inputs(root, active_raw_files(collect_supported_files(root), status.states))
         images: dict[Path, Path] = {}
@@ -1882,7 +1883,7 @@ class FischMainWindow(QMainWindow):
         """
         previous_upgrading = self._upgrading
         if plan.action == 'rebuild' and (plan.root / '.pipeline/upgrade_pending.json').is_file():
-            from fisch.workflows.checks.compatibility import require_current_run
+            from fisch.workflows.planning import require_current_run
             require_current_run(plan.root, allow_pending_rebuild=True)
             self._upgrading = True
         self._refresh_run_inventory()

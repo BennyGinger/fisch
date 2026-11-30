@@ -99,3 +99,19 @@ def current_format_tiffs(monkeypatch):
             kwargs['extratags'] = [*tags, (ARTIFACT_METADATA_TAG, 7, len(data), data, False)]
         return original(path, *args, **kwargs)
     monkeypatch.setattr(tifffile, 'imwrite', write)
+
+
+@pytest.fixture
+def historical_workflow_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Set the historical order consistently for fixtures that intentionally use it.
+    """
+    from importlib import import_module
+    from fisch.environment.constant import StepName
+
+    order = (StepName.CONVERT, StepName.REGISTER_CHANNEL, StepName.REGISTER_TIME,
+             StepName.BG_SUB, StepName.SEGMENT, StepName.TRACK, StepName.EDIT_TRACK,
+             StepName.DISTANCE_PROFILE, StepName.EXTRACT)
+    for name in ("fisch.environment.constant", "fisch.pipeline",
+                 "fisch.workflows.runtime.batch.api", "fisch.workflows.runtime.scheduler.planning"):
+        monkeypatch.setattr(import_module(name), "WORKFLOW_ORDER", order)

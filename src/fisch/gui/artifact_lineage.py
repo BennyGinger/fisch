@@ -12,7 +12,8 @@ from fisch.gui.file_preview.widget import FilePreviewWidget
 
 from fisch.environment import constant as cst
 from fisch.workflows.artifacts.branch_masks import geometry, is_branch
-from fisch.workflows.checks.models import ArtifactRecord, PreflightReport
+from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport
+from fisch.workflows.planning import PreflightReport
 
 
 Role = Literal["input", "selected", "affected", "conflict", "planned"]
@@ -59,7 +60,7 @@ class _LineageIndex:
     registration_changes: set[Path]
 
 
-def _index_lineage(report: PreflightReport) -> _LineageIndex:
+def _index_lineage(report: ArtifactReport) -> _LineageIndex:
     """
     Resolve and group saved and proposed outputs in one pass over the report.
     """
@@ -74,7 +75,7 @@ def _index_lineage(report: PreflightReport) -> _LineageIndex:
         directories.setdefault(path.parent, {})[path] = record
         if record.step in registration and record.step in changing:
             registration_changes.add(path.parent)
-    for step, output in report.rebuild_outputs:
+    for step, output in report.rebuild_outputs if isinstance(report, PreflightReport) else ():
         path = output.resolve()
         planned.setdefault(path.parent, []).append((step, path))
         planned_paths.add(path)
@@ -101,7 +102,7 @@ def _geometry_input(record: ArtifactRecord, records: dict[Path, ArtifactRecord])
     return max(candidates, key=lambda item: _STEP_ORDER.get(item[1].step or "", -1))[0]
 
 
-def _record_node(path: Path, record: ArtifactRecord, report: PreflightReport, index: _LineageIndex) -> LineageNode:
+def _record_node(path: Path, record: ArtifactRecord, report: ArtifactReport, index: _LineageIndex) -> LineageNode:
     """
     Assign impact from the report without inventing additional downstream work.
     """
@@ -124,14 +125,14 @@ def _record_node(path: Path, record: ArtifactRecord, report: PreflightReport, in
     return LineageNode(path, record.step, role, record.problem, legacy=record.legacy)
 
 
-def file_lineage(report: PreflightReport, directory: Path) -> FileLineage:
+def file_lineage(report: ArtifactReport, directory: Path) -> FileLineage:
     """
     Collect one experiment's files, actual recorded ancestors and rebuild outputs.
     """
     return _file_lineage(report, directory.resolve(), _index_lineage(report))
 
 
-def _file_lineage(report: PreflightReport, directory: Path, index: _LineageIndex) -> FileLineage:
+def _file_lineage(report: ArtifactReport, directory: Path, index: _LineageIndex) -> FileLineage:
     """
     Follow saved ancestors using the shared run index and experiment-local candidates.
     """
@@ -208,7 +209,7 @@ def _preview_group(graph: FileLineage, directory: Path) -> PreviewGroup:
     return PreviewGroup(directory, tuple(files), graph.edges, graph.geometry_edges)
 
 
-def lineage_groups(report: PreflightReport) -> tuple[PreviewGroup, ...]:
+def lineage_groups(report: ArtifactReport) -> tuple[PreviewGroup, ...]:
     """
     Prepare the complete review diagram without rebuilding the index per experiment.
     """
@@ -222,7 +223,7 @@ class ArtifactLineageWidget(FilePreviewWidget):
     Show conflict-review semantics using the same icons as other file-action reviews.
     """
 
-    def __init__(self, report: PreflightReport, parent: QWidget | None = None, *, compact: bool = False,
+    def __init__(self, report: ArtifactReport, parent: QWidget | None = None, *, compact: bool = False,
                  groups: tuple[PreviewGroup, ...] | None = None,
                  ) -> None:
         """

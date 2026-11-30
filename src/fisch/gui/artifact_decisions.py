@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from PySide6.QtWidgets import QWidget, QDialog, QDialogButtonBox, QLabel, QPlainTextEdit, QTabWidget, QVBoxLayout
-from fisch.workflows.checks.models import PreflightReport
+from fisch.integrity.artifacts import ArtifactReport
 from fisch.gui.file_preview.review import size_file_review
 from fisch.gui.artifact_lineage import ArtifactLineageWidget, lineage_groups
 from fisch.gui.file_management.tasks import run_file_task
 
 
-def choose_artifacts(report: PreflightReport, parent: QWidget | None = None, *, compact: bool = False) -> str:
+def choose_artifacts(report: ArtifactReport, parent: QWidget | None = None, *, compact: bool = False) -> str:
     """
     Choose artifacts.
     """

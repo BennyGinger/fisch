@@ -13,7 +13,7 @@ from fisch.environment.constant import ARTI_QUANTI, ArtifactType
 from fisch.tasks.analysis.identity import add_quantification_ids, add_condition_tags
 from fisch.tasks.analysis.tracking_summary import add_track_statistics
 from fisch.workflows.experiments import ExperimentState, active_states
-from fisch.workflows.checks.analysis import MEMBERSHIP_KEY, analysis_membership
+from fisch.workflows.artifacts.tables import MEMBERSHIP_KEY, analysis_membership, condition_values
 from fisch.environment.paths import ACQUISITION_METADATA_DIR_NAME
 
 
@@ -36,7 +36,7 @@ def save_master_analysis_table(states: Sequence[ExperimentState],
         table_path = state.artifact(artifact_kind)
         if table_path is not None and table_path.exists():
             experiment_id = replace(state, run_dir=run_dir).analysis_experiment_id
-            tables.append((table_path, _condition_values(state, run_dir), experiment_id))
+            tables.append((table_path, condition_values(state, run_dir), experiment_id))
 
     if not tables:
         master_path.unlink(missing_ok=True)
@@ -71,17 +71,3 @@ def save_master_analysis_table(states: Sequence[ExperimentState],
         logger.exception("Failed to save master analysis table %s.", master_path)
         raise
     return master_path
-
-
-def _condition_values(state: ExperimentState, run_dir: Path) -> tuple[str, ...]:
-    """
-    Return user-created folders between the run directory and source image.
-    """
-    try:
-        parent = state.original_image.parent
-        if parent != run_dir and (parent / ACQUISITION_METADATA_DIR_NAME).is_dir():
-            parent = parent.parent
-        relative_parent = parent.relative_to(run_dir)
-    except ValueError as exc:
-        raise ValueError(f"Original image {state.original_image} is outside run directory {run_dir}.") from exc
-    return relative_parent.parts

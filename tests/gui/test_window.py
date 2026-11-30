@@ -1017,6 +1017,6 @@ def isolate_settings_navigation_inventory(monkeypatch: pytest.MonkeyPatch) -> No
     """
     Isolate navigation/settings tests from metadata checks on empty image fixtures.
     """
-    from fisch.workflows.checks.models import RunCompatibility
+    from fisch.integrity.structure import RunCompatibility
     monkeypatch.setattr('fisch.gui.main_window.window.inspect_run_compatibility',
         lambda root: RunCompatibility(Path(root).resolve(), (), (), (), ()))

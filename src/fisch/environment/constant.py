@@ -59,7 +59,7 @@ ARTI_IMG_BGSUB = "image_background_subtracted"
 ARTI_IMG_COMPACTED = "image_compacted"
 ARTI_MASK_COMPACTED = "mask_compacted"
 # Output identities are fixed; their processing and presentation order is not.
-IMAGE_OUTPUTS = {
+IMAGE_OUTPUTS: dict[StepName, ArtifactType] = {
     StepName.CONVERT: ARTI_IMG_RAW,
     StepName.REGISTER_CHANNEL: ARTI_IMG_CHANNEL,
     StepName.REGISTER_TIME: ARTI_IMG_TIME,
@@ -89,7 +89,7 @@ def validate_workflow_order() -> None:
 
 validate_workflow_order()
 IMAGE_STEPS = tuple(step for step in WORKFLOW_ORDER if step in IMAGE_OUTPUTS)
-IMAGE_STAGE_ARTIFACTS = tuple(IMAGE_OUTPUTS[step] for step in IMAGE_STEPS)
+IMAGE_STAGE_ARTIFACTS: tuple[ArtifactType, ...] = tuple(IMAGE_OUTPUTS[step] for step in IMAGE_STEPS)
 IMAGE_STAGE_NAMES = tuple(IMAGE_OUTPUT_NAMES[step] for step in IMAGE_STEPS)
 IMAGE_NAMES = (*naming.CURRENT_IMAGES, *naming.LEGACY_IMAGES)
 SEGMENTATION_NAMES = (MASK_SEG, *(name for name, target in naming.LEGACY_FILES.items() if target == MASK_SEG))

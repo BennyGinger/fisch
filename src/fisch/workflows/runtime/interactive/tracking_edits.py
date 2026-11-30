@@ -11,7 +11,7 @@ from fisch.workflows.metadata._values import distribution_version, utc_now
 from fisch.workflows.runtime.interactive.interaction import PipelineInteraction
 from fisch.workflows.runtime.interactive.messages import TrackEditOutcome, TrackEditRequest
 from fisch.workflows.runtime.progress import RunProgress, StageStatus, WorkflowStage
-from fisch.workflows.runtime.run_decision import decide_run
+from fisch.integrity.completion import decide_run
 from fisch.workflows.runtime.scheduler.planning import RuntimeStep
 from fisch.workflows.definitions.inputs import resolve_inputs
 

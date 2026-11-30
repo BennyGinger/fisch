@@ -14,8 +14,8 @@ from fisch.tasks.analysis.extraction.compartment_export import export_compartmen
 from fisch.workflows.definitions.inputs import configured_profile, resolve_inputs
 from fisch.workflows.definitions.registry import REGISTRY
 from fisch.workflows.experiments import ExperimentState
-from fisch.workflows.checks.artifacts import _configured_input_problem
-from fisch.workflows.checks.models import ArtifactRecord
+from fisch.integrity.artifacts.conflicts import _configured_input_problem
+from fisch.integrity.artifacts import ArtifactRecord
 from scope_io.metadata.models import ImageMetadata
 
 

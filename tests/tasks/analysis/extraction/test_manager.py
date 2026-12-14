@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from fisch.environment.constant import ARTI_IMG, ARTI_TRACK
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.tasks.analysis.extraction.manager import ExtractionManager
 
 

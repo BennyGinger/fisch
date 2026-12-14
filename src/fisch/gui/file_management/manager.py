@@ -1,9 +1,10 @@
 """Contextual file management with explicit previews and responsive writes."""
 
 from __future__ import annotations
+from fisch.legacy import api as legacy
 from collections.abc import Callable, Sequence
 from functools import partial
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from pathlib import Path
 from PySide6.QtCore import QItemSelectionModel, QSize, Qt, QTimer
@@ -13,13 +14,14 @@ from fisch.gui.dialogs import size_resizable_dialog
 from fisch.gui.channel_labels.panel import ChannelLabelsPanel
 from fisch.gui.help.dialog import info_button, show_help
 from fisch.file_management.api import PortablePlan
-from fisch.workflows.planning.api import ProcessingPlan, geometry_reviews, full_rebuild_folders, rebuild_analysis_tables
+from fisch.rebuild.api import RebuildPlan, geometry_reviews, full_rebuild_folders
 from fisch.file_management.api import accept_reviewed_geometry
 from fisch.settings.loader import run_config
-from fisch.workflows.planning import inspect_preflight as inspect_run
+from fisch.rebuild.api import inspect_preflight as inspect_run
 from fisch.integrity.structure import LocationReport, inspect_locations
 from fisch.settings.loader import run_settings_path
-from fisch.workflows.planning import api as planning
+from fisch.rebuild import api as rebuilding
+from fisch.integrity.inputs.availability import AvailabilityReport
 from fisch.file_management import api
 from fisch.file_management.api import Snapshot, snapshots, restore_history, delete_history
 from fisch.integrity.structure import inspect_run_compatibility
@@ -38,7 +40,7 @@ from fisch.gui.file_preview.migration import MigrationPreviewWidget
 from fisch.gui.file_management.guidance import FileGuidance, FileGuidanceWidget, file_guidance
 from fisch.gui.file_management.reset import confirm_reset
 from fisch.gui.file_management.icons import restore_icon
-from fisch.workflows.planning.api import plan_reset
+from fisch.file_management.api import plan_reset
 
 
 class _FileManagerDialog(QDialog):
@@ -81,6 +83,11 @@ def _fit_manager_height(dialog: QDialog) -> None:
     assert close is not None
     height += close.sizeHint().height() + margins.top() + margins.bottom() + layout.spacing()
     size_resizable_dialog(dialog, dialog.width(), height)
+    screen = dialog.screen()
+    limit = int(screen.availableGeometry().width() * .85) if screen is not None else 1180
+    minimum = min(max(760, content_layout.minimumSize().width() + margins.left() + margins.right() + 24), limit)
+    dialog.setMinimumWidth(minimum)
+    dialog.resize(max(dialog.width(), minimum), dialog.height())
 
 
 def _set_notice(notice: QLabel, text: str) -> None:
@@ -167,7 +174,7 @@ def confirm_migration(plan: PortablePlan, parent: QWidget | None = None) -> bool
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
     scroll.setFrameShape(QFrame.Shape.NoFrame)
-    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
     content = QWidget()
     content_layout = QVBoxLayout(content)
     content_layout.setContentsMargins(0, 0, 0, 0)
@@ -204,7 +211,7 @@ def confirm_migration(plan: PortablePlan, parent: QWidget | None = None) -> bool
     return rebuild.isChecked() if dialog.exec() == QDialog.DialogCode.Accepted else None
 
 
-def _run_cli_processing(root: Path, plan: ProcessingPlan) -> None:
+def _run_cli_processing(root: Path, plan: RebuildPlan) -> None:
     """
     Start the CLI-owned interactive runner when no main-window callback exists.
     """
@@ -216,12 +223,12 @@ def _run_cli_processing(root: Path, plan: ProcessingPlan) -> None:
 def _migration_action(root: Path,
                       parent: QWidget,
                       notice: QLabel,
-                      run_processing: Callable[[ProcessingPlan], None],
+                      run_processing: Callable[[RebuildPlan], None],
                       ) -> Callable[[], Any] | None:
     """
     Review migration separately from optional numerical reconstruction.
     """
-    plan = run_file_task(lambda: planning.plan_migration(root), parent,
+    plan = run_file_task(lambda: legacy.plan_migration(root), parent,
                          title='Preparing migration review',
                          message='Inspecting existing experiments and planning migration…',
                          )
@@ -238,27 +245,22 @@ def _migration_action(root: Path,
         """
         run_file_task(lambda: api.migrate(plan), parent.parentWidget())
         if rebuild:
-            processing = planning.plan_full_rebuild(root)
+            processing = rebuilding.plan_full_rebuild(root)
             if processing is not None:
-                planning.update_downstream(processing, run_processing)
+                rebuilding.apply(processing, run_processing)
     return apply
 
 
 def _rebuild_action(root: Path,
                     parent: QWidget | None,
                     notice: QLabel,
-                    run_processing: Callable[[ProcessingPlan], None],
+                    run_processing: Callable[[RebuildPlan], None],
+                    reviewed_plan: RebuildPlan | None = None,
                     ) -> Callable[[], Any] | None:
     """
     Review full processing, with a backup and explicit time/result-change warnings.
     """
-    report = inspect_run(root, run_config(root), pre_run=False)
-    if report.analysis_only_rebuild:
-        return lambda: run_file_task(lambda: rebuild_analysis_tables(root), parent,
-                                      title='Rebuilding analysis',
-                                      message='Combining results from active experiments…',
-                                      )
-    plan = planning.plan_required_rebuild(root)
+    plan = reviewed_plan if reviewed_plan is not None else rebuilding.plan_rebuild(root)
     if plan is None:
         reviews = geometry_reviews(root)
         if reviews and parent is not None:
@@ -272,14 +274,14 @@ def _rebuild_action(root: Path,
                          preview=FilePreviewWidget(processing_groups(plan), 'Rebuilding can take a long time and may change final results. Existing results are backed up before processing starts.'),
                          ):
         return None
-    return lambda: planning.update_downstream(plan, run_processing)
+    return lambda: rebuilding.apply(plan, run_processing)
 
 
 def _update_action(root: Path, parent: QWidget, notice: QLabel) -> Callable[[], Any] | None:
     """
     Review path/tag changes without launching processing.
     """
-    plan = planning.plan_update(root)
+    plan = api.plan_update(root)
     if plan is None:
         _set_notice(notice, 'Saved paths and master-table tags already match this run. Nothing needs updating.')
         return None
@@ -305,7 +307,7 @@ def _geometry_action(root: Path, parent: QWidget, reviews: Sequence[tuple[Path, 
 def _compact_action(root: Path,
                     parent: QWidget,
                     notice: QLabel,
-                    run_processing: Callable[[ProcessingPlan], None],
+                    run_processing: Callable[[RebuildPlan], None],
                     ) -> Callable[[], Any] | None:
     """
     Open reviewed compaction separately from backup creation and management.
@@ -318,9 +320,9 @@ def _compact_action(root: Path,
         """
         Use the normal reviewed numerical plan when compaction requires rebuilding.
         """
-        plan = planning.plan_downstream_update(root)
+        plan = rebuilding.plan_downstream_update(root)
         if plan is not None:
-            planning.update_downstream(plan, run_processing)
+            rebuilding.apply(plan, run_processing)
 
     return lambda: run_compaction_ui(root, parent.parentWidget(), rebuild=_rebuild)
 
@@ -499,7 +501,7 @@ def _unavailable_actions(status: RunCompatibility,
         unavailable['rebuild'] = 'Restore the missing original acquisitions or update their paths before a full rebuild.'
     if not locations.needs_update:
         unavailable['update'] = 'Saved paths and master-table identities/tags match the current folder structure.'
-    if not planning.can_compact(status.root):
+    if not api.can_compact(status.root):
         unavailable['compact'] = 'No uncompacted compatible image results are available.'
     return unavailable
 
@@ -512,19 +514,9 @@ def _primary_action(status: RunCompatibility, report: ArtifactReport | None) -> 
         return ('Migrate to FIScH 5…', 'migrate',
                 'Migrate folders and metadata without rerunning processing. Optionally rebuild all results; '
                 'this can take a long time and may change results. Backups are retained.')
-    if report is not None and report.analysis_only_rebuild:
-        return ('Rebuild analysis…', 'rebuild',
-                'Regenerate combined analysis using valid results from active experiments. '
-                'Individual measurements and images are preserved.')
-    full = full_rebuild_folders(status.states)
-    stale_elsewhere = report is not None and any(record.problem and record.step is not None
-                                                and record.path.parent not in full for record in report.records)
-    title = ('Rebuild required results…' if full and stale_elsewhere else
-             'Rebuild all results…' if full else 'Rebuild outdated results…' if report is not None and report.conflicts else
-             'Rebuild results…')
-    return (title, 'rebuild', 'Review the required rebuilding. Compacted or migrated experiments are rebuilt completely; '
-            'other experiments rebuild only outdated results. This can take a long time and may change results. '
-            'Existing results are backed up first. REF/ROI alignment can be reviewed when needed.')
+    return ('Rebuild…', 'rebuild',
+            'Review one combined plan for missing intermediates, outdated results and combined analysis. '
+            'Only listed outputs and required prerequisites are rebuilt. Existing results are backed up first.')
 
 
 def _file_actions_panel(guidance: FileGuidanceWidget,
@@ -548,7 +540,6 @@ def _file_actions_panel(guidance: FileGuidanceWidget,
     layout.addLayout(header)
     layout.addWidget(guidance)
     controls = QWidget()
-    controls.setMinimumWidth(320)
     buttons = QVBoxLayout(controls)
     buttons.setContentsMargins(0, 0, 0, 0)
     buttons.setSpacing(10)
@@ -564,6 +555,7 @@ def _file_actions_panel(guidance: FileGuidanceWidget,
         button.setToolTip(f'{tooltip}\n\nUnavailable: {reason}' if reason else tooltip)
         button.clicked.connect(lambda checked=False, action=action: choose(action))
         buttons.addWidget(button)
+    controls.setMinimumWidth(max(button.sizeHint().width() for button in controls.findChildren(QPushButton)))
     buttons.addStretch()
     guidance.add_controls(controls)
     return group
@@ -571,13 +563,16 @@ def _file_actions_panel(guidance: FileGuidanceWidget,
 
 @dataclass(frozen=True)
 class _ManagementInspection:
-    """Store file-action checks prepared before building dialog controls."""
+    """
+    Store file-action checks prepared before building dialog controls.
+    """
 
     status: RunCompatibility
     entries: tuple[Snapshot, ...]
     unavailable: dict[str, str]
     primary: tuple[str, str, str]
     guidance: FileGuidance
+    rebuild_plan: RebuildPlan | None = None
 
 
 def _inspect_management(root: Path,
@@ -590,19 +585,38 @@ def _inspect_management(root: Path,
     Inspect results, backups and available actions without touching GUI widgets.
     """
     status = compatibility or inspect_run_compatibility(root)
-    report = inspect_run(root, run_config(root), pre_run=False) if not status.outdated else None
+    config = run_config(root)
+    inspection = rebuilding.inspect_rebuild(root, config, states=status.states) if not status.outdated else None
+    report = inspection.artifacts if inspection is not None and isinstance(inspection.artifacts, ArtifactReport) else None
     locations = inspect_locations(root, status.states) if not status.outdated else LocationReport()
     entries = snapshots(root, selected)
     reviews = geometry_reviews(root)
     unavailable = _unavailable_actions(status, report, locations, reviews)
     guidance = file_guidance(status, report, locations, reviews, input_problem=input_problem, input_warning=input_warning)
-    return _ManagementInspection(status, entries, unavailable, _primary_action(status, report), guidance)
+    plan = None
+    if inspection is not None:
+        try:
+            plan = rebuilding.plan_rebuild(root, inspection=inspection, config=config)
+        except (OSError, ValueError) as error:
+            unavailable['rebuild'] = str(error)
+        else:
+            if plan is not None:
+                unavailable.pop('rebuild', None)
+        availability = inspection.availability
+        if isinstance(availability, AvailabilityReport) and availability.missing_intermediates:
+            detail = '\n'.join(f'{finding.workdir}: {finding.reason}' for finding in availability.missing_intermediates)
+            summary = ('Verified final results remain usable; missing intermediates limit processing.'
+                       if report is not None and not report.conflicts else guidance.summary + '\nMissing intermediates also limit processing.')
+            guidance = replace(guidance, summary=summary,
+                               next_steps='Rebuild reviews missing intermediates and outdated results together before changing any files.',
+                               details=guidance.details + '\n\n' + detail)
+    return _ManagementInspection(status, entries, unavailable, _primary_action(status, report), guidance, plan)
 
 
 def manage_files(root: str | Path,
                  selected: Path | None = None,
                  parent: QWidget | None = None,
-                 run_processing: Callable[[ProcessingPlan], None] | None = None,
+                 run_processing: Callable[[RebuildPlan], None] | None = None,
                  reset_run: Callable[[], None] | None = None,
                  input_problem: str = '',
                  input_warning: str = '',
@@ -627,10 +641,10 @@ def manage_files(root: str | Path,
     scroll.setObjectName('file_management_content')
     scroll.setWidgetResizable(True)
     scroll.setFrameShape(QFrame.Shape.NoFrame)
-    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
     content = QWidget()
     content_layout = QVBoxLayout(content)
-    content_layout.setContentsMargins(0, 0, 0, 0)
+    content_layout.setContentsMargins(0, 0, 8, 0)
     content_layout.setSpacing(12)
     content_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
     scroll.setWidget(content)
@@ -650,7 +664,7 @@ def manage_files(root: str | Path,
             if action == 'migrate':
                 pending[0] = _migration_action(root, dialog, notice, processing_runner)
             elif action == 'rebuild':
-                pending[0] = _rebuild_action(root, dialog, notice, processing_runner)
+                pending[0] = _rebuild_action(root, dialog, notice, processing_runner, inspection.rebuild_plan)
             elif action == 'update':
                 pending[0] = _update_action(root, dialog, notice)
             elif action == 'compact':
@@ -725,7 +739,7 @@ def manage_files(root: str | Path,
     for button in dialog.findChildren(QPushButton):
         if not button.property('compact_action'):
             button.setMinimumHeight(38)
-    size_resizable_dialog(dialog, 960, 300)
+    size_resizable_dialog(dialog, 1180, 300)
     _fit_manager_height(dialog)
     dialog.exec()
     action = pending[0]

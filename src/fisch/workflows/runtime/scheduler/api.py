@@ -7,11 +7,14 @@ from collections.abc import Mapping
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import nullcontext
 from typing import Any
+from fisch.workflows.runtime.resources import ScientificWorkers
 
 from progress_bar import pbar
 
 from fisch.workflows.runtime.progress import RunProgress
-from fisch.workflows.experiments import ExperimentState, active_states
+from fisch.run_data.api import ExperimentState
+from fisch.input_selection import active_states
+from fisch.workflows.planning.scope import scope_compacted_processing
 from fisch.workflows.runtime.progress.reporting import WorkflowReporter
 from fisch.workflows.runtime.scheduler.dispatch import (
     RunningTasks, Task, process_completed_tasks, submit_ready_tasks)
@@ -32,7 +35,7 @@ def run_workflow_scheduler(effective_cfg: Mapping[str, Any],
     """
     Execute configured steps as a concurrent CPU/GPU conveyor pipeline.
     """
-    exp_states = active_states(exp_states)
+    exp_states = scope_compacted_processing(active_states(exp_states))
     runtime_steps = resolve_runtime_steps(effective_cfg)
     require_automatic_specs(step.spec for step in runtime_steps)
     if run_progress is not None:
@@ -58,7 +61,8 @@ def run_workflow_scheduler(effective_cfg: Mapping[str, Any],
     display = run_progress.display if run_progress is not None else None
     with (display.task("Pipeline", len(exp_states)) if display is not None else nullcontext(),
           ThreadPoolExecutor(max_workers=cpu_workers) as cpu_executor,
-          ThreadPoolExecutor(max_workers=1) as gpu_executor,
+          ThreadPoolExecutor(max_workers=3) as gpu_executor,
+          ScientificWorkers() as scientific_workers,
           pbar(total=len(exp_states), desc="Pipeline", logs="off",
                enabled=terminal_progress) as progress,):
         cpu_running: RunningTasks = {}
@@ -71,13 +75,15 @@ def run_workflow_scheduler(effective_cfg: Mapping[str, Any],
                                max_running=cpu_workers,
                                executor=cpu_executor, 
                                runtime_steps=runtime_steps,
-                               reporter=reporter)
+                               reporter=reporter,
+                               scientific_workers=scientific_workers)
             submit_ready_tasks(ready=gpu_ready, 
                                running=gpu_running, 
-                               max_running=1,
+                               max_running=3,
                                executor=gpu_executor, 
                                runtime_steps=runtime_steps,
-                               reporter=reporter)
+                               reporter=reporter,
+                               scientific_workers=scientific_workers)
             running_futures = set(cpu_running) | set(gpu_running)
             if not running_futures:
                 break

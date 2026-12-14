@@ -9,7 +9,7 @@ import numpy as np
 from PySide6.QtCore import QThread, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QCloseEvent, QKeyEvent, QColor, QPalette
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QDoubleSpinBox, QCheckBox, QComboBox, QLineEdit, QTabWidget, QMessageBox, QSpinBox
-from fisch.workflows.artifacts.paths import image_for, first_image
+from fisch.run_data.api import image_for, first_image
 from fisch.environment.constant import IMAGE_NAMES, ARRAY_NAME
 from fisch.gui.settings import SettingsAdapter
 from fisch.gui.theme import STEP_TAB_BAR_STYLE

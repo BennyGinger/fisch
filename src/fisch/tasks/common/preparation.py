@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 import logging
 from scope_io.client import ScopeIO
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.definitions.models import StepProfile
 from fisch.workflows.definitions.inputs import resolve_inputs
 from fisch.integrity.completion import RunDecision, decide_run

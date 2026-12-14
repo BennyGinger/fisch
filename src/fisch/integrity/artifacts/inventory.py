@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from fisch.environment import constant as cst
-from fisch.environment.paths import is_internal_path
-from fisch.workflows.artifacts import is_branch, compatible, read_metadata, checkpoint_complete
+from fisch.legacy.api import tracking_output_role
+from fisch.run_data.layout import is_internal_path
+from fisch.run_data.api import is_branch, compatible, read_metadata, ExperimentState
+from fisch.integrity.completion import checkpoint_complete
 from fisch.integrity.artifacts.models import ArtifactRecord
 from fisch.workflows.definitions import configured_profile, resolve_inputs, DEFINITIONS
-from fisch.workflows.experiments import ExperimentState
 
 
 def _collect_records(root: Path,
@@ -52,19 +53,21 @@ def _state_outputs(state: ExperimentState, *, pre_run: bool) -> Iterator[tuple[P
     Yield ordered step outputs and any additional canonical compacted outputs.
     """
     for step in cst.WORKFLOW_ORDER:
+        if state.compacted and step not in (cst.StepName.EXTRACT, cst.StepName.DISTANCE_PROFILE):
+            continue
         profile = DEFINITIONS[step].profile
         path = state.workdir / profile.output_name
         active_output = state.artifact(profile.output_artifact)
         if not path.is_file() and active_output is not None and active_output.is_file():
             path = active_output
         if step == cst.StepName.EDIT_TRACK:
-            active = state.artifact(cst.ARTI_TRACK)
+            active = state.artifact(cst.ARTI_TRACK_EDITED) or state.artifact(cst.ARTI_TRACK)
             if active is not None and active.name in (cst.MASK_TRACK_EDITED, cst.MASK_TRACK_EDITED_FILTERED):
                 path = active
         yield path, step, ""
     if state.compacted:
-        problem = "Compacted inputs must be rebuilt before reprocessing." if pre_run else ""
-        for kind in (cst.ARTI_IMG, cst.ARTI_TRACK, cst.ARTI_SEG):
+        problem = ""
+        for kind in (cst.ARTI_IMG, cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED, cst.ARTI_TRACK_EDITED, cst.ARTI_SEG):
             path = state.artifact(kind)
             if path is not None:
                 yield path, None, problem
@@ -103,10 +106,15 @@ def _missing_input_records(states: Sequence[ExperimentState],
             entry = config.get(step, {})
             if not entry.get("enabled"):
                 continue
+            if state.compacted and step not in (cst.StepName.EXTRACT, cst.StepName.DISTANCE_PROFILE):
+                continue
             try:
                 profile = configured_profile(DEFINITIONS[step].profile, config)
             except ValueError:
                 # Workflow inclusion errors are reported by shared configuration validation.
+                continue
+            from fisch.integrity.inputs.availability import can_reuse_legacy_final
+            if step == cst.StepName.TRACK and can_reuse_legacy_final(state, config):
                 continue
             if checkpoint_complete(state, profile, entry.get("params", {}).get("overwrite", False)):
                 continue
@@ -129,6 +137,10 @@ def _record(path: Path, step: str | None, problem: str = "") -> ArtifactRecord:
     """
     try:
         metadata = read_metadata(path)
+        if tracking_output_role(metadata.custom_metadata) == "repaired" and step == cst.StepName.TRACK:
+            step = cst.StepName.REPAIR_TRACK
+        if step == cst.StepName.TRACK and tracking_output_role(metadata.custom_metadata) == 'unknown':
+            problem = 'Cannot verify whether historical tracking includes repair. Review saved history or rebuild Tracking from a retained backup.'
         legacy = not compatible(metadata)
         if is_branch(path):
             return ArtifactRecord(path.resolve(), step, metadata, problem, False)

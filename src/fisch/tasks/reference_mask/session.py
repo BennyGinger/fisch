@@ -8,7 +8,7 @@ from fisch.environment.constant import ARTI_REF, DIST_PIPELINE
 from fisch.interaction import BinaryMaskSession
 from fisch.interaction.planes import PlaneState, disk_copy
 from fisch.tasks.reference_mask.artifact import build_reference_path, load_reference_artifact, merge_reference_channels, saved_reference_channels, validate_reference_label, reuse_identical_mask
-from fisch.workflows.artifacts.provenance import require_writable
+from fisch.file_management.guards import require_writable
 from mask_interpolation import fill_missing_masks
 
 

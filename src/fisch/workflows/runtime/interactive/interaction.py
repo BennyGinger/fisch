@@ -9,7 +9,7 @@ from threading import Event
 from fisch.workflows.runtime.interactive.messages import MaskCollectionOutcome, MaskCollectionRequest, TrackEditOutcome, TrackEditRequest
 from fisch.workflows.runtime.errors import PipelineCancelled, StepExecutionError
 from fisch.integrity.artifacts import ArtifactReport
-from fisch.workflows.planning import PreflightRequired
+from fisch.rebuild.api import PreflightRequired
 
 
 logger = logging.getLogger(__name__)

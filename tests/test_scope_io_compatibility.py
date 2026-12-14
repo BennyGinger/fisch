@@ -18,11 +18,11 @@ from scope_io import ScopeIO
 from fisch.environment import constant as cst
 from fisch.settings.models import ConvertSettings
 from fisch.tasks.convert import convert
-from fisch.workflows.artifacts.provenance import PARQUET_PROVENANCE_KEY, compatible, read_metadata
+from fisch.run_data.api import PARQUET_PROVENANCE_KEY, compatible, read_metadata
 from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.file_management.relocation import PortablePlan, _provenance
-from fisch.workflows.metadata import PipelineMetadata
+from fisch.run_data.api import PipelineMetadata
 
 
 @pytest.mark.parametrize('historical', ['fits-io', 'fits_io'])

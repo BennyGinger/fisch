@@ -14,7 +14,7 @@ from fisch.gui.file_management.manager import manage_files
 from fisch.integrity.structure import LocationIssue, LocationReport
 from fisch.integrity.structure import RunCompatibility
 from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 
 
 _APP: QApplication | None = None
@@ -148,7 +148,7 @@ def test_manager_combines_master_status_and_relevant_action(tmp_path: Path, monk
     monkeypatch.setattr('fisch.gui.file_management.manager.inspect_locations', lambda *args: LocationReport())
     monkeypatch.setattr('fisch.gui.file_management.manager.snapshots', lambda *args: ())
     monkeypatch.setattr('fisch.gui.file_management.manager.geometry_reviews', lambda *args: ())
-    monkeypatch.setattr('fisch.gui.file_management.manager.planning.can_compact', lambda *args: False)
+    monkeypatch.setattr('fisch.gui.file_management.manager.api.can_compact', lambda *args: False)
 
     def inspect() -> None:
         """
@@ -163,7 +163,7 @@ def test_manager_combines_master_status_and_relevant_action(tmp_path: Path, monk
             assert 'would reuse existing images' in guidance.next_steps.text()
             assert str(master) in guidance.details.toPlainText()
             buttons = {button.text(): button for button in dialog.findChildren(QPushButton)}
-            assert buttons['Rebuild analysis…'].isEnabled()
+            assert buttons['Rebuild…'].isEnabled()
             assert not buttons['Update paths and condition tags…'].isEnabled()
             assert len([name for name in buttons if name.startswith('Rebuild')]) == 1
             QTest.qWait(20)
@@ -174,7 +174,7 @@ def test_manager_combines_master_status_and_relevant_action(tmp_path: Path, monk
                 assert dialog.height() >= collapsed.height()
                 assert guidance.details.width() > guidance.summary.width()
                 right = guidance.details.mapTo(dialog, guidance.details.rect().topRight()).x()
-                button = buttons['Rebuild analysis…']
+                button = buttons['Rebuild…']
                 assert right >= button.mapTo(dialog, button.rect().topRight()).x()
                 compact = buttons['Compact experiment…']
                 assert guidance.details.mapTo(dialog, guidance.details.rect().topLeft()).y() > compact.mapTo(

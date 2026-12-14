@@ -15,15 +15,15 @@ Related: [File-management overview](../reprocessing_and_file_management.md) · [
 **Manage files…** groups current-file actions separately from **Manage backups**.
 Current-file actions check the whole run and use three controls:
 
-- **Rebuild** changes its name with the required work: **Rebuild all results…**
-  for migrated or compacted experiments, **Rebuild outdated results…** for stale
-  downstream outputs, or **Rebuild required results…** for a mixture. Current
-  experiments remain untouched. Complete reconstruction reruns final outputs as
-  well as intermediates; it can take a long time and may change results. A backup
-  is retained first. The button is disabled when no rebuilding is needed.
-  For older read-only runs this control initially reads **Migrate to FIScH 5…**, with an
-  optional full rebuild, unchecked by default. Migrated arrays receive their
-  actual stage filename; canonical `proc_array.tif` is reserved for compaction.
+- **Rebuild…** reviews one combined plan for missing intermediates, outdated
+  results and master tables. It lists the affected experiments and files before
+  confirmation. Current results remain untouched unless reconstruction requires
+  replacing them. Complete reconstruction of migrated or compacted experiments
+  includes final results, can take a long time and may change them. A backup is
+  retained first. The button is disabled when no rebuilding is needed.
+  For older read-only runs this control initially reads **Migrate to FIScH 5…**,
+  with an optional full rebuild, unchecked by default. Migrated arrays receive
+  their actual stage filename; canonical `proc_array.tif` is reserved for compaction.
 - **Update paths and condition tags…** is enabled only when saved state/settings
   references or existing master-table identities/tags differ from the current
   run. Condition tags belong to the master tables. Portable per-experiment
@@ -40,7 +40,7 @@ scrollable report. The file-action buttons sit on the right; actions that do not
 apply are greyed out. Backups remain in their own section below.
 
 If included experiments or their measurements change, the summary explains that
-the master tables are out of date. **Rebuild analysis…** combines the currently
+the master tables are out of date. **Rebuild…** combines the currently
 included experiments using valid individual measurements; it does not rerun
 image processing when those measurements are current.
 
@@ -75,3 +75,31 @@ want to keep any results. The confirmation requires typing **RESET**. After succ
 FIScH opens a fresh window on the same run directory with template settings, an
 empty user name and a clear console. Cancelling confirmation or an unsaved-editor
 close leaves the run intact.
+
+### Historical data
+
+Supported older FITS names, settings and experiment-state representations are
+interpreted when loading, without changing the original files. Viewing an older
+run does not automatically migrate or rebuild it. **Migrate to FIScH 5…** reviews
+the required adoption changes and keeps backups before applying them. Unknown files
+are not assumed to be historical FITS outputs. Migration preserves recorded history;
+missing intermediates may still require an explicit rebuild afterward.
+
+### Historical tracking intermediates
+
+A verified historical repaired final remains usable even when its genuine raw
+tracking intermediate is missing. **Rebuild…** includes the missing intermediate
+and only its missing or stale prerequisites in the same review as any outdated
+results. Restoring raw tracking alone preserves the valid repaired masks and
+measurements. If an upstream result is outdated, its affected downstream results
+are included too.
+
+When necessary, accepted rebuilding first keeps a restorable experiment backup,
+then moves the historical repaired final to `proc_track_repaired.tif` and updates
+its saved role. Original pixels, computation history and timestamps stay intact;
+newly computed raw tracking receives its own revision. Loading an experiment alone
+performs no file migration. Repair requires genuine raw tracks when it executes.
+
+Compacted experiments display **Compacted - analysis only**. Compatible analysis
+and viewing remain available; processing or track editing requires rebuilding.
+An analysis-only rebuild preserves compacted files and their durable compacted flag.

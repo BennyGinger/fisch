@@ -8,13 +8,12 @@ from pathlib import Path
 from fisch.environment import constant as cst
 from fisch.gui.file_preview.models import PreviewFile, PreviewGroup, file_stage, file_title
 from fisch.tasks.analysis.extraction.compartment_export import compartment_export_paths
-from fisch.workflows.artifacts.branch_masks import is_branch
+from fisch.run_data.api import is_branch, ExperimentState, discover_saved_states
 from fisch.workflows.definitions.inputs import configured_profile
 from fisch.workflows.definitions.models import StepProfile
 from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.experiments import ExperimentState, discover_saved_states
 from fisch.settings.loader import run_config
-from fisch.workflows.planning.api import ProcessingPlan, execution_config, full_rebuild_scope
+from fisch.rebuild.api import RebuildPlan, execution_config, full_rebuild_scope
 from fisch.file_management.api import PortablePlan
 from fisch.gui.file_preview.portable import portable_groups
 
@@ -45,11 +44,12 @@ def _planned_inputs(state: ExperimentState, profile: StepProfile, known: dict[st
     Resolve saved or future paths without requiring planned outputs to exist yet.
     """
     inputs = next(([known[kind]] for kind in (profile.input_artifact, *profile.input_alternatives) if kind in known), [])
-    inputs.extend(known[kind] for kind in profile.additional_artifacts if kind in known)
-    if profile.step_name == cst.StepName.EXTRACT:
-        masks = next((known[kind] for kind in (cst.ARTI_TRACK, cst.ARTI_SEG) if kind in known), None)
-        if masks is not None:
-            inputs.append(masks)
+    for kind in profile.additional_artifacts:
+        selected = (cst.ARTI_TRACK_EDITED if profile.step_name == cst.StepName.EXTRACT
+                    and profile.use_tracking_edits and kind in (cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED)
+                    and cst.ARTI_TRACK_EDITED in known else kind)
+        if selected in known:
+            inputs.append(known[selected])
     if profile.step_name in (cst.StepName.EXTRACT, cst.StepName.DISTANCE_PROFILE):
         inputs.extend(state.workdir.glob(cst.REFERENCE_TEMPLATE.format(label='*')))
         if profile.step_name == cst.StepName.DISTANCE_PROFILE:
@@ -60,14 +60,19 @@ def _planned_inputs(state: ExperimentState, profile: StepProfile, known: dict[st
 def _add_compartments(files: dict[Path, PreviewFile],
                       known: dict[str, Path],
                       edges: set[tuple[Path, Path]],
+                      profile: StepProfile,
                       ) -> set[Path]:
     """
     Add enabled compartment exports as children of the active planned full mask.
     """
-    source = next((known[kind] for kind in (cst.ARTI_TRACK, cst.ARTI_SEG) if kind in known), None)
+    kinds = profile.additional_artifacts
+    if profile.use_tracking_edits and cst.ARTI_TRACK_EDITED in known:
+        kinds = (cst.ARTI_TRACK_EDITED,)
+    source = next((known[kind] for kind in kinds if kind in known), None)
     if source is None:
         return set()
-    files[source] = replace(files[source], title='Tracked (full)' if cst.ARTI_TRACK in known else 'Segmented (full)')
+    tracked = cst.ARTI_SEG not in kinds
+    files[source] = replace(files[source], title='Tracked (full)' if tracked else 'Segmented (full)')
     outputs = set(compartment_export_paths(source))
     for output in outputs:
         existing = files.get(output)
@@ -129,19 +134,25 @@ def _processing_group(state: ExperimentState,
     geometry_edges = tuple((geometry_source, path) for path in drawings) if geometry_source is not None else ()
     params = config.get(cst.StepName.EXTRACT, {}).get('params', {})
     if cst.StepName.EXTRACT in steps and params.get('compartments') and params.get('save_compartment_masks'):
-        outputs.update(_add_compartments(files, known, edges))
+        outputs.update(_add_compartments(files, known, edges, configured_profile(REGISTRY[cst.StepName.EXTRACT].profile, config)))
     if full_rebuild:
         _mark_superseded(files, known, outputs)
     return PreviewGroup(state.workdir, tuple(files.values()), tuple(sorted(edges)), geometry_edges, planned_edges=True)
 
 
-def processing_groups(plan: ProcessingPlan) -> tuple[PreviewGroup, ...]:
+def processing_groups(plan: RebuildPlan) -> tuple[PreviewGroup, ...]:
     """
     Build previews for the exact experiments and steps in an accepted processing scope.
     """
     states = {state.workdir: state for state in discover_saved_states(plan.root)}
     config = execution_config(run_config(plan.root), plan)
-    return tuple(_processing_group(states[folder], steps, config, plan.fully_rebuilds(folder)) for folder, steps in plan.scope.items())
+    groups = tuple(_processing_group(states[folder], steps, config, plan.fully_rebuilds(folder)) for folder, steps in plan.scope.items())
+    if plan.master_tables:
+        masters = tuple(PreviewFile(path, path.stem.replace('_', ' ').capitalize(),
+                                     'regenerate' if path.is_file() else 'create',
+                                     'Combine verified individual measurements after the listed numerical work.') for path in plan.master_tables)
+        groups = (*groups, PreviewGroup(plan.root, masters))
+    return groups
 
 
 def migration_rebuild_groups(plan: PortablePlan) -> tuple[PreviewGroup, ...]:

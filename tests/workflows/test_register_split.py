@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from fisch.environment.constant import StepName
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import RegisterChannelSettings, RegisterTimeSettings
 from fisch.tasks.registration.register_channel import register_channel
 from fisch.tasks.registration.register_time import register_time
@@ -144,7 +144,7 @@ def test_registry_exposes_distinct_registration_steps() -> None:
 @pytest.fixture(autouse=True)
 def isolate_revision_payload_for_fake_readers(monkeypatch):
     from scope_io.metadata.models import ImageMetadata
-    from fisch.workflows.artifacts.provenance import revision_payload
+    from fisch.tasks.common.artifact_results import revision_payload
     def payload(reader, state, profile, *, export_channels):
         if hasattr(reader, 'build_payload'):
             return revision_payload(reader, state, profile, export_channels=export_channels)

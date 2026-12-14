@@ -22,7 +22,7 @@ COLORS.update({'keep': CURRENT_COLOR, 'create': CREATED_COLOR, 'rebuild': OVERWR
 STEP_TITLES: dict[str, str] = {
     cst.StepName.CONVERT: 'Converted', cst.StepName.REGISTER_CHANNEL: 'Channel-shifted',
     cst.StepName.REGISTER_TIME: 'Frame-shifted', cst.StepName.BG_SUB: 'Background-subtracted',
-    cst.StepName.SEGMENT: 'Segmented', cst.StepName.TRACK: 'Tracked',
+    cst.StepName.SEGMENT: 'Segmented', cst.StepName.TRACK: 'Tracked', cst.StepName.REPAIR_TRACK: 'Repaired tracks',
     cst.StepName.EDIT_TRACK: 'Edited tracks', cst.StepName.EXTRACT: 'Measurements',
     cst.StepName.DISTANCE_PROFILE: 'Distance profile',
 }
@@ -33,7 +33,8 @@ _IMAGE_STEPS = cst.IMAGE_STEPS
 _FILE_STEPS: dict[str, str] = dict(zip(cst.IMAGE_STAGE_NAMES, _IMAGE_STEPS, strict=True))
 _FILE_STEPS.update({name: cst.StepName.SEGMENT for name in cst.SEGMENTATION_NAMES})
 _FILE_STEPS.update({name: cst.StepName.TRACK for name in cst.TRACKING_NAMES})
-_FILE_STEPS.update({cst.MASK_TRACK_EDITED: cst.StepName.EDIT_TRACK,
+_FILE_STEPS.update({cst.MASK_TRACK_REPAIRED: cst.StepName.REPAIR_TRACK,
+                    cst.MASK_TRACK_EDITED: cst.StepName.EDIT_TRACK,
                     cst.MASK_TRACK_EDITED_FILTERED: cst.StepName.EDIT_TRACK,
                     cst.QUANTI_NAME: cst.StepName.EXTRACT,
                     cst.DISTANCE_PROFILE_NAME: cst.StepName.DISTANCE_PROFILE})

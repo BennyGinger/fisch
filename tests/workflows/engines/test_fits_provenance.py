@@ -1,5 +1,5 @@
 from fisch.environment.constant import StepName
-from fisch.workflows.metadata import PipelineMetadata
+from fisch.run_data.api import PipelineMetadata
 
 
 def test_proc_metadata_records_run_and_step_provenance() -> None:

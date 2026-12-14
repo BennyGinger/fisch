@@ -16,7 +16,7 @@ from fisch.gui.settings import SettingsAdapter
 from fisch.gui.viewer.masks import MaskDrawingWindow
 from fisch.gui.viewer.segmentation import SegmentationTunerWindow
 from fisch.settings.models import SegmentSettings
-from fisch.workflows.experiments import ExperimentState, save_experiment_state
+from fisch.run_data.api import ExperimentState, save_experiment_state
 
 _APP = None
 

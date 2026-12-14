@@ -2,7 +2,7 @@
 
 import logging
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.runtime.errors import AllExperimentsFailed
 from fisch.workflows.runtime.progress import RunProgress, StageStatus, WorkflowStage
 

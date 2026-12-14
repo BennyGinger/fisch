@@ -21,14 +21,15 @@ from fisch.tasks.analysis.aggregate import save_master_analysis_table
 from fisch.tasks.common.artifact_results import complete_step_result, save_step_result
 from fisch.tasks.common.table_results import save_parquet
 from fisch.tasks.common.preparation import load_input_reader
-from fisch.workflows.artifacts.provenance import read_metadata, revision_payload
+from fisch.run_data.api import read_metadata
+from fisch.tasks.common.artifact_results import revision_payload
 from fisch.integrity.artifacts import inspect_run, outdated_master_tables
-from fisch.workflows.artifacts import MEMBERSHIP_KEY
+from fisch.run_data.api import MEMBERSHIP_KEY
 from fisch.workflows.definitions.inputs import configured_profile
 from fisch.workflows.definitions.models import StepProfile
 from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.experiments import ExperimentState, discover_saved_states, save_experiment_state
-from fisch.workflows.experiments.exclusion import set_excluded
+from fisch.run_data.api import ExperimentState, discover_saved_states, save_experiment_state
+from fisch.input_selection import set_excluded
 from test_experiment_exclusion import _series
 
 
@@ -57,6 +58,7 @@ def _run_with_table(root: Path, *, stale: bool = True) -> tuple[SettingsAdapter,
         adapter.set_step_enabled(step, step in (cst.StepName.BG_SUB, cst.StepName.SEGMENT, cst.StepName.EXTRACT))
     adapter.set_field_value(cst.StepName.CONVERT, 'channel_labels', [label])
     adapter.set_segment_channels([{'channel': label}])
+    adapter.set_field_value(cst.StepName.SEGMENT, 'execution', 'thread')
     config = adapter.as_mapping()
     profile = configured_profile(REGISTRY[cst.StepName.BG_SUB].profile, config)
     settings = REGISTRY[cst.StepName.BG_SUB].model_validate(resolve_step_params(cst.StepName.BG_SUB, config[cst.StepName.BG_SUB]))

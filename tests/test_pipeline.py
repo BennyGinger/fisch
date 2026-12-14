@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from fisch.workflows.experiments import ExperimentState, save_experiment_state
+from fisch.run_data.api import ExperimentState, save_experiment_state
 from fisch.environment.constant import StepName
 from fisch.pipeline import start_pipeline
 

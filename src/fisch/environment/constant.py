@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from fisch.legacy import api as legacy
 from fisch.environment import naming
 
 from collections.abc import Callable, Sequence
@@ -16,6 +17,7 @@ class StepName(StrEnum):
     BG_SUB = "bg_sub"
     SEGMENT = "segment"
     TRACK = "track"
+    REPAIR_TRACK = "repair_track"
     EDIT_TRACK = "edit_track"
     EXTRACT = "extract"
     DISTANCE_PROFILE = "distance_profile"
@@ -27,6 +29,7 @@ WORKFLOW_ORDER: tuple[StepName, ...] = (
         StepName.REGISTER_TIME,
         StepName.SEGMENT,
         StepName.TRACK,
+        StepName.REPAIR_TRACK,
         StepName.EDIT_TRACK,
         StepName.DISTANCE_PROFILE,
         StepName.EXTRACT,
@@ -42,7 +45,7 @@ DIST_TRACK = "tracklink"
 DIST_EXTRACT = "bioimagequant"
 DIST_DISTANCE_PROFILE = "bioimagequant"
 
-ArtifactName = Literal["proc_array_raw.tif", "proc_array_reg_channel.tif", "proc_array_reg.tif", "proc_array_bgsub.tif", "proc_masks_seg.tif", "proc_masks_track.tif", "proc_masks.tif", "proc_array.tif", "proc_mask.tif", "proc_track.tif", "proc_track_edited.tif", "proc_track_edited_filtered.tif", "proc_distance_profile.parquet", "proc_quantification.parquet"]
+ArtifactName = Literal["proc_array_raw.tif", "proc_array_reg_channel.tif", "proc_array_reg.tif", "proc_array_bgsub.tif", "proc_masks_seg.tif", "proc_masks_track.tif", "proc_track_repaired.tif", "proc_masks.tif", "proc_array.tif", "proc_mask.tif", "proc_track.tif", "proc_track_edited.tif", "proc_track_edited_filtered.tif", "proc_distance_profile.parquet", "proc_quantification.parquet"]
 ARRAY_NAME = naming.CURRENT_IMAGES[0]
 ARRAY_RAW = naming.CURRENT_IMAGES[1]
 ARRAY_REG_CHANNEL = naming.CURRENT_IMAGES[2]
@@ -51,6 +54,7 @@ ARRAY_BGSUB = naming.CURRENT_IMAGES[4]
 MASKS_COMPACTED = naming.CURRENT_MASKS[2]
 MASK_SEG = naming.CURRENT_MASKS[0]
 MASK_TRACK = naming.CURRENT_MASKS[1]
+MASK_TRACK_REPAIRED = naming.CURRENT_MASKS[5]
 COMPATIBLE_VERSION = "5.0.0"
 ARTI_IMG_RAW = "image_raw"
 ARTI_IMG_CHANNEL = "image_channel_registered"
@@ -82,6 +86,7 @@ def validate_workflow_order() -> None:
     dependencies += [(step, StepName.SEGMENT) for step in IMAGE_OUTPUTS if step != StepName.CONVERT]
     dependencies += [(StepName.SEGMENT, StepName.TRACK), (StepName.TRACK, StepName.EDIT_TRACK)]
     dependencies += [(StepName.EDIT_TRACK, step) for step in (StepName.EXTRACT, StepName.DISTANCE_PROFILE)]
+    dependencies += [(StepName.TRACK, StepName.REPAIR_TRACK), (StepName.REPAIR_TRACK, StepName.EDIT_TRACK)]
     for before, after in dependencies:
         if position[before] >= position[after]:
             raise ValueError(f"Invalid WORKFLOW_ORDER: {before} must precede {after}.")
@@ -91,15 +96,17 @@ validate_workflow_order()
 IMAGE_STEPS = tuple(step for step in WORKFLOW_ORDER if step in IMAGE_OUTPUTS)
 IMAGE_STAGE_ARTIFACTS: tuple[ArtifactType, ...] = tuple(IMAGE_OUTPUTS[step] for step in IMAGE_STEPS)
 IMAGE_STAGE_NAMES = tuple(IMAGE_OUTPUT_NAMES[step] for step in IMAGE_STEPS)
-IMAGE_NAMES = (*naming.CURRENT_IMAGES, *naming.LEGACY_IMAGES)
-SEGMENTATION_NAMES = (MASK_SEG, *(name for name, target in naming.LEGACY_FILES.items() if target == MASK_SEG))
-UNEDITED_TRACKING_NAMES = (MASK_TRACK, *(name for name, target in naming.LEGACY_FILES.items() if target == MASK_TRACK))
-TRACKING_NAMES = (*UNEDITED_TRACKING_NAMES, *naming.CURRENT_MASKS[3:],
-                  *(name for name, target in naming.LEGACY_FILES.items() if target in naming.CURRENT_MASKS[3:]))
+IMAGE_NAMES = (*naming.CURRENT_IMAGES, *legacy.LEGACY_IMAGES)
+SEGMENTATION_NAMES = (MASK_SEG, *(name for name, target in legacy.LEGACY_FILES.items() if target == MASK_SEG))
+RAW_TRACKING_NAMES = (MASK_TRACK, *(name for name, target in legacy.LEGACY_FILES.items() if target == MASK_TRACK))
+REPAIRED_TRACKING_NAMES = (MASK_TRACK_REPAIRED,)
+UNEDITED_TRACKING_NAMES = (*REPAIRED_TRACKING_NAMES, *RAW_TRACKING_NAMES)
+TRACKING_NAMES = (*UNEDITED_TRACKING_NAMES, *naming.CURRENT_MASKS[3:5],
+                  *(name for name, target in legacy.LEGACY_FILES.items() if target in naming.CURRENT_MASKS[3:5]))
 MASK_NAMES = (*SEGMENTATION_NAMES, *TRACKING_NAMES, MASKS_COMPACTED)
 COMPARTMENT_MASK_NAMES = tuple(f"{name[:-4]}_{compartment}.tif"
                                for name in MASK_NAMES for compartment in ("mb", "cyto"))
-LEGACY_RESULT_NAMES = (*naming.LEGACY_IMAGES, *naming.LEGACY_MASKS)
+LEGACY_RESULT_NAMES = (*legacy.LEGACY_IMAGES, *legacy.LEGACY_MASKS)
 REFERENCE_TEMPLATE = naming.REFERENCE
 ROI_TEMPLATE = naming.ROI
 MASK_TRACK_EDITED = naming.CURRENT_MASKS[3]
@@ -108,22 +115,24 @@ TRACK_OVERLAY_PREFIX = naming.OVERLAY
 DISTANCE_PROFILE_NAME = naming.CURRENT_TABLES[1]
 QUANTI_NAME = naming.CURRENT_TABLES[0]
 MANAGED_NAMES = tuple(dict.fromkeys((*IMAGE_NAMES, *MASK_NAMES, *COMPARTMENT_MASK_NAMES,
-                                   DISTANCE_PROFILE_NAME, QUANTI_NAME, *naming.LEGACY_FILES)))
+                                   DISTANCE_PROFILE_NAME, QUANTI_NAME, *legacy.LEGACY_FILES)))
 FILES = set(MANAGED_NAMES)
 
-EXCLUDED_PREFIXES = {naming.PREFIX, naming.LEGACY_PREFIX}
+EXCLUDED_PREFIXES = {naming.PREFIX, legacy.LEGACY_PREFIX}
 
 ExecMode = Literal["serial", "thread", "process"]
 
 RunTimeMode = Literal["batch", "conveyor"]
 
-ArtifactType = Literal["image_compacted", "mask_compacted", "image_raw", "image_channel_registered", "image_time_registered", "image_background_subtracted", "raw_image", "image", "reference_mask", "roi_mask", "segmentation", "tracking", "quantification", "distance_profile"]
+ArtifactType = Literal["image_compacted", "mask_compacted", "image_raw", "image_channel_registered", "image_time_registered", "image_background_subtracted", "raw_image", "image", "reference_mask", "roi_mask", "segmentation", "tracking", "tracking_repaired", "tracking_edited", "quantification", "distance_profile"]
 ARTI_RAW = "raw_image"
 ARTI_IMG = "image"
 ARTI_REF = "reference_mask"
 ARTI_ROI = "roi_mask"
 ARTI_SEG = "segmentation"
 ARTI_TRACK = "tracking"
+ARTI_TRACK_REPAIRED = "tracking_repaired"
+ARTI_TRACK_EDITED = "tracking_edited"
 ARTI_DIST_PROF = "distance_profile"
 ARTI_QUANTI = "quantification"
 MASTER_QUANTI_NAME = "master_quantification.parquet"

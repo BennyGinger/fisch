@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 
 
 @dataclass(frozen=True)

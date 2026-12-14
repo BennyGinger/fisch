@@ -6,10 +6,8 @@ from scope_io.client import ScopeIO
 from scope_io.writers.models import ChannelMergeResult
 from tracklink.api import TrackModel
 
-from fisch.workflows.experiments import ExperimentState
-from fisch.settings.models import TrackPostprocessSettings
+from fisch.run_data.api import ExperimentState
 from fisch.tasks.common.channel_results import append_channel_result
-from fisch.tasks.tracking.static_masks import process_static_masks
 from fisch.workflows.definitions.models import StepProfile
 from fisch.workflows.runtime.errors import StepExecutionError
 
@@ -18,7 +16,6 @@ logger = logging.getLogger(__name__)
 
 
 def track_channels(tracker: TrackModel,
-                   postprocess_settings: TrackPostprocessSettings,
                    mask_reader: ScopeIO,
                    image_reader: ScopeIO,
                    channel_indices: list[int],
@@ -35,7 +32,6 @@ def track_channels(tracker: TrackModel,
                                             strict=True):
         try:
             tracked_mask, output_axes = _track_channel(tracker,
-                                                       postprocess_settings,
                                                        mask_reader,
                                                        image_reader,
                                                        channel_label,)
@@ -52,7 +48,6 @@ def track_channels(tracker: TrackModel,
 
 
 def _track_channel(tracker: TrackModel,
-                   postprocess_settings: TrackPostprocessSettings,
                    mask_reader: ScopeIO,
                    image_reader: ScopeIO,
                    channel_label: str,
@@ -70,12 +65,6 @@ def _track_channel(tracker: TrackModel,
                  tracking_axes,)
     
     tracked_mask = tracker.track(image_array, mask_array)
-    if postprocess_settings.enabled:
-        tracked_mask = process_static_masks(tracked_mask,
-                        shape_similarity=postprocess_settings.shape_similarity,
-                        minimum_appearances=postprocess_settings.minimum_appearances,
-                        extrapolate_start=postprocess_settings.extrapolate_start,
-                        extrapolate_end=postprocess_settings.extrapolate_end,)
     if tracked_mask.shape != mask_array.shape:
         raise ValueError("Tracker output shape does not match its input mask.")
 

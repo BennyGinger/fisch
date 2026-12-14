@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-from fisch.environment.paths import ensure_metadata_directory
+from fisch.run_data.layout import ensure_metadata_directory
 
 
 LevelName = Literal["debug", "info", "warning", "error", "critical"]

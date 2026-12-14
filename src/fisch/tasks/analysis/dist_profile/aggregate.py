@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from fisch.environment.constant import ARTI_DIST_PROF, StepName
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.tasks.analysis.aggregate import save_master_analysis_table
 
 

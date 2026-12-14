@@ -119,7 +119,7 @@ def test_inspection_refuses_active_run_writer(tmp_path):
 
 def test_state_and_distance_table_references_follow_renamed_channels(tmp_path):
     _, array_path, _ = _run(tmp_path)
-    from fisch.environment.paths import experiment_state_path
+    from fisch.run_data.layout import experiment_state_path
     state_path = experiment_state_path(array_path.parent, acquisition=array_path.parent)
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps({"series_path": ".", "artifacts": {"raw_image": "input.tif", "image": "proc_array.tif"},
@@ -171,7 +171,7 @@ def test_only_files_referencing_changed_channel_are_written(tmp_path):
                   "object_name": ["tracking"], "object_channel": ["RFP"],
                   "intensity_channel": ["GFP"], "label": [1], "frame": [0],
                   "area": [17]}).to_parquet(table_path, index=False)
-    from fisch.environment.paths import experiment_state_path
+    from fisch.run_data.layout import experiment_state_path
     state_path = experiment_state_path(experiment, acquisition=experiment)
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps({"series_path": ".", "artifacts": {"raw_image": "input.tif", "image": "proc_array.tif"}, "meta": {"steps": {"track": {"step_name": "track", "created_by": "fisch",

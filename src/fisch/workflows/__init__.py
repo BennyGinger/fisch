@@ -1,6 +1,4 @@
-"""Workflow definitions, experiment state, artifact checks and execution.
+"""Pipeline preparation, execution contracts and runtime orchestration.
 
-Package responsibilities and module locations are documented in README.md here.
+Shared run/experiment state and artifact representation belong to fisch.run_data.
 """
-
-from __future__ import annotations

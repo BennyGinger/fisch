@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from fisch.environment.constant import ARTI_IMG
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import DistanceProfileSettings
 from fisch.tasks.analysis.dist_profile.manager import DistanceProfileManager
 

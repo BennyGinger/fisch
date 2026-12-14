@@ -12,7 +12,7 @@ from fisch.settings.models import SegmentChannelSettings
 
 @pytest.mark.parametrize("step, path", [
     (StepName.BG_SUB, "threshold"),
-    (StepName.TRACK, "postprocess.shape_similarity"),
+    (StepName.REPAIR_TRACK, "shape_similarity"),
 ])
 def test_main_score_controls_use_unit_range(step: StepName, path: str) -> None:
     """
@@ -64,4 +64,21 @@ def test_segtune_uses_the_same_stitch_range_as_the_model() -> None:
         assert settings.user_settings["stitch_threshold"] == 1
     finally:
         panel.close()
+        app.processEvents()
+
+
+def test_tracking_accepts_saved_sources_without_segmentation_settings() -> None:
+    """
+    Offer existing mask channels when Segmentation is bypassed in the GUI draft.
+    """
+    app = QApplication.instance() or QApplication([])
+    adapter = SettingsAdapter()
+    editor = StepSettingsEditor(adapter, StepName.TRACK)
+    try:
+        editor.set_tracking_source_channels(('GFP',))
+        editor.refresh_tracking_channels()
+        assert adapter.field_value(StepName.TRACK, 'channel_to_track') == ['GFP']
+        assert not adapter.step_enabled(StepName.SEGMENT)
+    finally:
+        editor.close()
         app.processEvents()

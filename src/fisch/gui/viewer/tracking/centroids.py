@@ -11,7 +11,7 @@ import logging
 import numpy as np
 from zipfile import BadZipFile
 from numpy.typing import NDArray
-from fisch.environment.paths import ensure_metadata_directory, experiment_cache
+from fisch.run_data.layout import ensure_metadata_directory, experiment_cache
 from fisch.gui.viewer.tracking.trajectories import calculate_track_centroids
 
 

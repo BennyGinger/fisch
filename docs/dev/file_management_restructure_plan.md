@@ -1,10 +1,29 @@
 # File-management domain restructuring
 
-Status: implementation complete, 2026-11-30; retained here for owner review.
+Status: initial extraction complete, 2026-11-30; file-operation planning
+consolidated into file management on 2026-12-04. Retained for owner review.
 No changes have been committed. Existing integrity work and other uncommitted
 changes have been preserved.
 
-## Agreed boundary
+## Current boundary (2026-12-04)
+
+File management now owns **both planning and application of file operations**.
+Its API includes `plan_update`, `plan_portable_update`, `can_compact`,
+`plan_compaction`, `compact_run`, `plan_reset` and `reset_run`, alongside the
+existing application, history and safety operations. The implementations are
+joined with their existing operation modules rather than duplicated or split
+into another package hierarchy.
+
+`workflows/planning` retains pipeline-specific scope/guard/budget operations.
+`fisch.rebuild` retains numerical reconstruction planning and coordination;
+`fisch.legacy` retains historical interpretation and adoption review, calling the
+file-management API for the shared relocation plan. Data and step-contract
+extraction is deferred to a separate review.
+
+The original boundary and validation below describe the initial extraction and
+are superseded where they assign file-operation planning to workflows.
+
+## Original agreed boundary
 
 **All plan construction and maintenance orchestration lives in
 `fisch.workflows.planning/` for now.** `fisch.file_management/` applies explicit
@@ -166,3 +185,56 @@ experiments, migration, space and compartment export tests.
 
 No live processing data was used. No unresolved architecture question blocks this
 extraction; owner review can focus on the two APIs and the boundary above.
+
+## File-operation planning move — 2026-12-04
+
+- Merged the five workflow file-action modules into the existing file-management
+  operations/API; removed the old module paths without compatibility shims.
+- Updated source callers, tests and GUI patch targets to the public file API.
+  Legacy migration no longer imports the workflow relocation planner.
+- Preserved planner/apply bodies, lock scopes, stale-preview guards, space budgets,
+  ignored-file protection, backup/rollback and optional rebuild callbacks.
+- Baseline focused tests: **105 passed**. The same group after the move:
+  **105 passed** (compaction, reset, portability, migration, location/space,
+  rebuild manager, input selection and legacy).
+- Fresh file-management/legacy/rebuild/pipeline imports pass. Initial import
+  rewriting also altered two processing-space module paths; these were corrected
+  before rerunning the successful focused group.
+- Changed-source Pyright: **0 errors, 0 warnings**. Pylance tooling is unavailable.
+  GUI checks, test diagnostic comparison and final checks follow below.
+
+- Test diagnostic comparison: edited existing tests retain the same **151 baseline
+  diagnostics**, with no new messages. They are import/patch-target edits; no
+  existing diagnostic was suppressed. Changed source diagnostics remain clean.
+- GUI: management/portable/rebuild/reset/status **40 passed**; file previews
+  **14 passed**; guidance **11 passed, 1 baseline deselected**. The baseline wording
+  assertion still expects “Rebuild analysis” while the current GUI says “Rebuild”;
+  the saved pre-refactor checkout reproduces the failure.
+- Artifact decision/result checks: **12 passed, 4 deselected** in a bounded group.
+  The legacy decision test expects a `Rebuild…` button while the current GUI has
+  `Rebuild results…`, so its Qt timer leaves the dialog open. The saved baseline
+  reproduces that timeout. The remaining result checks are run separately below.
+- Comparing the moved planner/coordinator ASTs confirms their bodies are unchanged
+  apart from internal helper references and the deferred review import. Shared
+  artifacts, definitions, experiments and metadata match the saved snapshot.
+
+### Final verification of this slice
+
+- **79 distinct GUI tests passed** across portable/manager/rebuild/reset/status,
+  file previews, guidance, current artifact decisions/compaction publication and
+  result dialogs. One guidance wording assertion is baseline-failing; the two
+  historical-decision timer cases retain their baseline button-label mismatch.
+  The full result module and current decision cases pass when run separately.
+- Broader suite outside `tests/gui`: **788 passed, 14 failed, 1 deselected**.
+  All 14 failed cases reproduce against the saved pre-move checkout with its own
+  source/test import paths. Twelve use empty TIFF fixtures rejected by current
+  inspection; one expects the older mask-producer error wording; one real-model
+  test cannot write `/home/ben/.cellpose/run.log` in this environment. No new
+  broad-suite failure was found. The deselection is the previously documented
+  Linux/Windows updater mock case.
+- Final changed-source Pyright: **0 errors, 0 warnings**. Edited tests add no
+  diagnostics compared with the saved baseline. Fresh imports, moved-function
+  comparison, updated documentation links and `git diff --check` pass.
+- Remaining follow-up: shared artifacts/experiments/metadata and step contracts,
+  plus the shared lock's owner. None of those responsibilities was moved here.
+  Existing dirty work is preserved and this slice is not committed.

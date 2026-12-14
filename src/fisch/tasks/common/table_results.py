@@ -6,7 +6,7 @@ import os
 import pandas as pd
 from pathlib import Path
 import json
-from fisch.workflows.artifacts.provenance import PARQUET_PROVENANCE_KEY
+from fisch.run_data.api import PARQUET_PROVENANCE_KEY
 
 
 logger = logging.getLogger(__name__)

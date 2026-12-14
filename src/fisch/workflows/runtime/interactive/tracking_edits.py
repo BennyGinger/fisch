@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
-from fisch.environment.constant import ARTI_IMG, ARTI_TRACK, DIST_PIPELINE
+from fisch.environment.constant import ARTI_IMG, DIST_PIPELINE
 from fisch.tasks.tracking.edit import register_tracking_edit
-from fisch.workflows.experiments import ExperimentState
-from fisch.workflows.metadata._values import distribution_version, utc_now
+from fisch.run_data.api import ExperimentState, distribution_version, utc_now
 from fisch.workflows.runtime.interactive.interaction import PipelineInteraction
 from fisch.workflows.runtime.interactive.messages import TrackEditOutcome, TrackEditRequest
 from fisch.workflows.runtime.progress import RunProgress, StageStatus, WorkflowStage
@@ -57,7 +56,7 @@ class TrackingEditCoordinator:
             if decision.is_complete:
                 continue
 
-            tracking_path = state.artifact(ARTI_TRACK)
+            tracking_path = state.artifact(self.step.spec.profile.input_artifact)
             profile = self.step.spec.profile
             inputs = resolve_inputs(state, profile)
             image_path = inputs.get(profile.additional_artifacts[0]) if profile.additional_artifacts else state.artifact(ARTI_IMG)
@@ -101,7 +100,7 @@ class TrackingEditCoordinator:
         by_path = {request.tracking_path: request for request in requests}
         finalized = []
         for state in states:
-            tracking_path = state.artifact(ARTI_TRACK)
+            tracking_path = state.artifact(self.step.spec.profile.input_artifact)
             request = by_path.get(tracking_path) if tracking_path is not None else None
             if request is None:
                 finalized.append(state)

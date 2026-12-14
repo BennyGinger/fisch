@@ -22,7 +22,7 @@ converted series contributes only after it has produced the relevant measurement
 table. Excluding or re-including a series with measurements changes that master's
 membership; replacing or invalidating those measurements also makes it outdated.
 The checker reports affected master tables. **Manage files →
-Rebuild analysis…** combines valid results from active experiments again, without
+Rebuild…** combines valid results from active experiments again, without
 rerunning valid measurements or deleting selected rows from an existing master.
 Missing or outdated individual results require their processing rebuild first.
 See [experiment exclusion](runs_and_settings.md#exclude-experiments-after-conversion).

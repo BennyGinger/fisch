@@ -17,7 +17,7 @@ from fisch.integrity.structure import LocationIssue, LocationReport
 from fisch.integrity.inputs import RawInputReport
 from fisch.integrity.structure import RunCompatibility
 from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 
 
 @pytest.fixture
@@ -147,3 +147,30 @@ def test_missing_username_does_not_mark_data_blocked(window: FischMainWindow, tm
     window._refresh_phase_access()
     assert 'Enter a user name.' in window.adapter.validate_for_run()
     assert window.file_status_label.text() == 'Not processed - editable'
+
+
+def test_legacy_missing_intermediate_is_attention(window: FischMainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Keep a verified historical final editable without marking all results stale.
+    """
+    state = ExperimentState(tmp_path / 'sample')
+    monkeypatch.setattr('fisch.legacy.api.legacy_final_without_raw', lambda value: True)
+    window._run_status = RunCompatibility(tmp_path, (state,), (), (), ())
+    window._artifact_report = ArtifactReport((), (), (), (state,))
+    window._refresh_file_status()
+    assert window.file_status_label.text() == 'Intermediate missing - editable'
+    assert OUTDATED_COLOR in window.file_status_label.styleSheet()
+
+
+def test_compacted_current_run_is_analysis_only(window: FischMainWindow, tmp_path: Path) -> None:
+    """
+    Describe compacted permissions without hiding a genuine compatibility block.
+    """
+    state = ExperimentState(tmp_path / 'sample', compacted=True)
+    window._run_status = RunCompatibility(tmp_path, (state,), (), (), ())
+    window._artifact_report = ArtifactReport((), (), (), (state,))
+    window._refresh_file_status()
+    assert window.file_status_label.text() == '<i>Compacted</i> - analysis only'
+    window._run_status = RunCompatibility(tmp_path, (state,), (), (), ('Incompatible format',))
+    window._refresh_file_status()
+    assert window.file_status_label.text().startswith('Run blocked - read-only')

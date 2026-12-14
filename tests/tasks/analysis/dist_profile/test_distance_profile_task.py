@@ -9,7 +9,7 @@ from fisch.environment.constant import (
     DISTANCE_PROFILE_NAME,
     StepName,
 )
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import DistanceProfileSettings
 from fisch.tasks.analysis.dist_profile.profile import run_distance_profile
 from fisch.workflows.definitions.models import StepProfile
@@ -49,5 +49,5 @@ def test_distance_profile_task_saves_and_registers_artifact(
     assert result.artifact(ARTI_DIST_PROF) == output_path
     assert StepName.DISTANCE_PROFILE in result.completed_steps
     pd.testing.assert_frame_equal(pd.read_parquet(output_path), expected)
-    from fisch.environment.paths import experiment_state_path
+    from fisch.run_data.layout import experiment_state_path
     assert experiment_state_path(tmp_path).is_file()

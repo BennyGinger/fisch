@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from fisch.legacy import api as legacy
 from collections.abc import Sequence
 import json
 from pathlib import Path
@@ -10,7 +11,8 @@ from typing import TYPE_CHECKING
 import pyarrow.parquet as pq
 
 from fisch.environment.constant import MASTER_TABLES, StepName
-from fisch.workflows.experiments import ExperimentState, active_states
+from fisch.run_data.api import ExperimentState, MEMBERSHIP_KEY, analysis_membership
+from fisch.input_selection import active_states
 
 if TYPE_CHECKING:
     from fisch.integrity.artifacts.models import ArtifactRecord
@@ -18,7 +20,6 @@ if TYPE_CHECKING:
 
 from fisch.environment import naming
 
-from fisch.workflows.artifacts import MEMBERSHIP_KEY, analysis_membership
 from .impact import overwrite_dependents
 
 
@@ -59,7 +60,7 @@ def outdated_master_tables(root: Path, states: Sequence[ExperimentState]) -> tup
         try:
             master = pq.ParquetFile(path)
             fields = master.schema_arrow.metadata or {}
-            recorded = fields.get(MEMBERSHIP_KEY, fields.get(naming.LEGACY_PARQUET_MEMBERSHIP))
+            recorded = legacy.parquet_field(fields, MEMBERSHIP_KEY)
             if recorded is not None:
                 matches = json.loads(recorded) == analysis_membership(active, kind)
             else:

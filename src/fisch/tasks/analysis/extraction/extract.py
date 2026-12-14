@@ -1,7 +1,7 @@
 from __future__ import annotations
 import logging
 from bioimagequant import CompartmentSettings
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import ExtractSettings
 from fisch.tasks.analysis.extraction.manager import ExtractionManager
 from fisch.tasks.analysis.extraction.compartment_export import export_compartments
@@ -13,7 +13,7 @@ from fisch.tasks.common.preparation import resolve_step_run
 from fisch.tasks.common.table_results import save_parquet
 from fisch.workflows.definitions.models import StepProfile
 from fisch.workflows.runtime.errors import StepExecutionError
-from fisch.workflows.artifacts.provenance import revision_payload
+from fisch.tasks.common.artifact_results import revision_payload
 
 
 logger = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ def extract(settings: ExtractSettings,
         run = resolve_step_run(exp_state, step_profile, settings.overwrite)
         if run.is_complete:
             if compartments is not None and settings.save_compartment_masks:
-                export_compartments(exp_state, compartments)
+                export_compartments(exp_state, compartments, profile=step_profile)
             return [exp_state]
 
         # Drawing flags/counts configure collection, not numerical extraction.

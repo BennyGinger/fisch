@@ -11,7 +11,7 @@ import pytest
 import tifffile
 from scope_io import ScopeIO
 from fisch.environment import constant as cst
-from fisch.workflows.experiments import ExperimentState, save_experiment_state
+from fisch.run_data.api import ExperimentState, save_experiment_state
 from bg_sub import bg_sub
 from typing import cast
 from PySide6.QtCore import QPoint, QPointF, Qt

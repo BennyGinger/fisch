@@ -10,12 +10,12 @@ import pytest
 from tifffile import imwrite
 
 from fisch.environment.constant import WORKFLOW_ORDER, StepName
-from fisch.environment.paths import ACQUISITION_METADATA_DIR_NAME
+from fisch.run_data.layout import ACQUISITION_METADATA_DIR_NAME
 from fisch.gui.settings import SettingsAdapter
 from fisch.pipeline import start_pipeline
 from fisch.integrity.inputs import inspect_raw_inputs
-from fisch.workflows.experiments.acquisitions import group_acquisition
-from fisch.workflows.experiments import discover_saved_states
+from fisch.file_management.api import group_acquisition
+from fisch.run_data.api import discover_saved_states
 
 
 def _write_tiff(path: Path, channels: int = 2) -> None:
@@ -230,7 +230,7 @@ def test_grouping_logs_folder_adjustment_and_preserves_filename(tmp_path: Path, 
     _write_tiff(source)
     before = source.read_bytes()
     target = tmp_path / "sample_tif"
-    with caplog.at_level("INFO", logger="fisch.workflows.experiments.acquisitions"):
+    with caplog.at_level("INFO", logger="fisch.file_management.acquisitions"):
         moved = group_acquisition(source, target)
         assert group_acquisition(moved) == moved
     assert moved == target / "sample.tif"
@@ -248,7 +248,9 @@ def test_pipeline_rejects_mixed_channels_before_moving_or_writing(tmp_path: Path
     settings = _settings(run_dir)
     with pytest.raises(ValueError, match="different numbers of channels"):
         start_pipeline(settings_path=settings, convert_only=True, terminal_progress=False)
-    assert sorted(path.name for path in run_dir.iterdir()) == ["one.tif", "two.tiff"]
+    assert sorted(path.name for path in run_dir.iterdir()) == [".pipeline", "one.tif", "two.tiff"]
+    assert (run_dir / '.pipeline/ignore.txt').read_text() == ''
+    assert list((run_dir / '.pipeline').iterdir()) == [run_dir / '.pipeline/ignore.txt']
 
 
 @pytest.mark.parametrize("convert_only,execution", [(True, "conveyor"), (False, "batch"), (False, "conveyor")])

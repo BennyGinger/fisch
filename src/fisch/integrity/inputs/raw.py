@@ -5,12 +5,16 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from scope_io import ScopeIO
 from scope_io.metadata.resolve import channel_label_warning
-from fisch.environment.paths import ACQUISITION_METADATA_DIR_NAME
+from fisch.run_data.layout import ACQUISITION_METADATA_DIR_NAME
 from .models import RawInputReport
-from fisch.workflows.experiments import collect_supported_files
+from fisch.input_selection import collect_supported_files, filter_ignored
+
+if TYPE_CHECKING:
+    from fisch.run_data.api import ExperimentState
 
 
 def _display_path(path: Path, root: Path) -> str:
@@ -71,12 +75,15 @@ def inspect_raw_inputs(root: Path,
                        files: Sequence[Path] | None = None,
                        *,
                        channel_labels: Sequence[str] | None = None,
+                       states: Sequence[ExperimentState] | None = None,
                        ) -> RawInputReport:
     """
     Check channel/frame counts and acquisition destinations without reading image pixels or changing files.
     """
     root = root.expanduser().resolve()
-    sources = sorted({path.resolve() for path in (collect_supported_files(root) if files is None else files)})
+    inputs = (collect_supported_files(root, states=states) if files is None else
+              filter_ignored(root, files, states=states))
+    sources = sorted({path.resolve() for path in inputs})
     counts: dict[Path, int] = {}
     frames: dict[Path, tuple[int, ...]] = {}
     colors: dict[Path, list[str | None] | None] = {}
@@ -99,6 +106,10 @@ def inspect_raw_inputs(root: Path,
         problems.append(f"Cannot convert files with different numbers of channels ({values}).\n{inputs}\n"
                         "Place acquisitions with different channel counts in separate run directories.")
     directories, destination_problems = _plan_acquisition_directories(sources, root)
+    if problems or destination_problems:
+        destination_problems.append('For non-analysis inputs, add one run-relative file or folder path per line to '
+                                    f'{root / ".pipeline/ignore.txt"}, then retry. '
+                                    'Converted experiments use their exclusion flags instead.')
     return RawInputReport(counts, directories, tuple(problems + destination_problems),
                           channel_label_warnings(counts, channel_labels),
                           frames,

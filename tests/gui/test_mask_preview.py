@@ -19,7 +19,7 @@ from fisch.gui.viewer.masks.window import MaskDrawingWindow, _InterpolationOptio
 from fisch.interaction.mask_preview import MaskPreviewCache, PreviewCancelled
 from fisch.tasks.reference_mask import ReferenceMaskSession
 from fisch.tasks.roi_mask import RoiSession
-from fisch.environment.paths import experiment_cache
+from fisch.run_data.layout import experiment_cache
 
 
 _APP: QApplication | None = None

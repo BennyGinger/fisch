@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import SegmentSettings
 from fisch.tasks.common.artifact_results import save_step_result
 from fisch.tasks.common.channel_results import merge_channel_results

@@ -10,7 +10,7 @@
 
 FIScH—Fluorescent Imaging and Single-cell Histories—is a reproducible workflow for
 processing and quantifying fluorescence-microscopy experiments. It brings image
-conversion, registration, background subtraction, segmentation, tracking,
+conversion, registration, background subtraction, segmentation, tracking, optional stationary-cell repair,
 spatial profiling, and labeled-region extraction into one experiment-aware
 pipeline.
 

@@ -247,8 +247,9 @@ def reuse_identical_mask(output_path: Path, output_mask: NDArray, *,
         return False
     # A geometry revision can change even when the drawing still fits. Only
     # explicit Save accepts that review; navigation never calls this helper.
-    from fisch.workflows.artifacts.branch_masks import geometry, refresh_branch
-    from fisch.workflows.artifacts.provenance import read_metadata
+    from fisch.run_data.api import geometry
+    from fisch.file_management.geometry import refresh_branch
+    from fisch.run_data.api import read_metadata
     if geometry(reader.reader.metadata) != geometry(read_metadata(source_path)):
         refresh_branch(output_path, source_path, accept_geometry=True)
     return True

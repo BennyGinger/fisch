@@ -6,6 +6,9 @@ from collections.abc import Mapping
 from typing import Any
 from fisch.environment.constant import StepName
 from .models import RawInputReport
+from collections.abc import Sequence
+from fisch.environment import constant as cst
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.definitions import quantification_mask_kind
 
 
@@ -18,7 +21,7 @@ def workflow_step_problems(config: Mapping[str, Any]) -> dict[StepName, str]:
         quantification_mask_kind(config)
     except ValueError as error:
         problems[StepName.EXTRACT] = str(error)
-    if not config.get(StepName.TRACK, {}).get("enabled"):
+    if not any(config.get(step, {}).get("enabled") for step in (StepName.TRACK, StepName.REPAIR_TRACK)):
         problems[StepName.EDIT_TRACK] = "Edit tracking requires Tracking to be included in the workflow."
     return problems
 
@@ -52,3 +55,17 @@ def step_input_problems(report: RawInputReport | None, exported_channels: int | 
             "Channel-shift registration requires at least 2 image channels; only 1 channel is available. "
             "Disable channel-shift registration or export more channels.")
     return problems
+
+
+def needs_conversion(report: RawInputReport | None, states: Sequence[ExperimentState]) -> bool:
+    """
+    Require conversion when an active original lacks any expected converted series.
+    """
+    if report is None:
+        return False
+    for source in report.channel_counts:
+        converted = [state for state in states if state.original_image == source
+                     and (state.excluded or cst.StepName.CONVERT in state.completed_steps)]
+        if len(converted) < len(report.frame_counts.get(source, (1,))):
+            return True
+    return False

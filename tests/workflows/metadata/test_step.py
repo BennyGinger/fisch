@@ -1,5 +1,5 @@
 from fisch.environment.constant import StepName
-from fisch.workflows.metadata import StepMetadata
+from fisch.run_data.api import StepMetadata
 
 
 def test_step_metadata_preserves_existing_channels_when_updated() -> None:

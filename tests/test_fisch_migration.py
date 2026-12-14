@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from fisch.rebuild import api as rebuilding
+from fisch.legacy import api as legacy
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -17,12 +19,12 @@ from scope_io import ScopeIO, ImageMetadata
 
 from fisch.environment import constant as cst, naming
 from fisch.gui.settings import SettingsAdapter
-from fisch.workflows.artifacts.provenance import read_metadata, compatible
+from fisch.run_data.api import read_metadata, compatible
 from fisch.integrity.structure import inspect_run_compatibility
 from fisch.file_management.api import require_current_run
-from fisch.workflows.experiments import ExperimentState, discover_saved_states
-from fisch.workflows.experiments.serialization import serialize_experiment_state
-from fisch.workflows.planning import api as planning
+from fisch.run_data.api import ExperimentState, discover_saved_states
+from fisch.run_data.api import serialize_experiment_state
+from fisch.file_management import api as files
 from fisch.file_management import api
 
 
@@ -82,7 +84,7 @@ def test_fits4_names_and_headers_migrate_without_changing_pixels_or_revisions(tm
     assert inspect_run_compatibility(tmp_path).outdated
     with pytest.raises(ValueError, match='read-only'):
         require_current_run(tmp_path)
-    plan = planning.plan_migration(tmp_path)
+    plan = legacy.plan_migration(tmp_path)
     assert plan is not None
     states = api.migrate(plan)
     assert len(states) == 1
@@ -110,13 +112,13 @@ def test_fits4_names_and_headers_migrate_without_changing_pixels_or_revisions(tm
     assert isinstance(refs, list)
     assert refs[0]['artifact_path'] == current.name
     fields = pq.read_schema(table).metadata or {}
-    assert naming.PARQUET_ARTIFACT in fields and naming.LEGACY_PARQUET_ARTIFACT not in fields
+    assert naming.PARQUET_ARTIFACT in fields and legacy.LEGACY_PARQUET_ARTIFACT not in fields
     assert (original.parent / '.acquisition').is_dir()
     assert not (original.parent / '.fits_experiment').exists()
     assert (tmp_path / '.pipeline/settings.toml').is_file()
     assert not (tmp_path / '.fits').exists()
     assert not inspect_run_compatibility(tmp_path).outdated
-    assert planning.plan_migration(tmp_path) is None
+    assert legacy.plan_migration(tmp_path) is None
     assert list((tmp_path / '.pipeline/backup').glob('*/run/.fits/fits_settings.toml'))
 
 
@@ -127,7 +129,7 @@ def test_partial_manual_rename_remains_blocked_and_can_finish_migration(tmp_path
     original, image, _ = _fits4_run(tmp_path)
     image.rename(image.with_name(cst.ARRAY_RAW))
     assert inspect_run_compatibility(tmp_path).outdated
-    plan = planning.plan_migration(tmp_path)
+    plan = legacy.plan_migration(tmp_path)
     assert plan is not None
     api.migrate(plan)
     assert not inspect_run_compatibility(tmp_path).outdated
@@ -143,7 +145,7 @@ def test_migration_collision_does_not_mutate_active_files(tmp_path: Path) -> Non
     target.write_bytes(b'competing result')
     before = image.read_bytes()
     with pytest.raises(ValueError, match='already exists'):
-        planning.plan_migration(tmp_path)
+        legacy.plan_migration(tmp_path)
     assert image.read_bytes() == before
     assert target.read_bytes() == b'competing result'
 
@@ -153,13 +155,13 @@ def test_compacted_legacy_migration_requires_rebuild_before_run(tmp_path: Path) 
     Naming adoption does not pretend that missing compacted intermediates exist.
     """
     _fits4_run(tmp_path, compacted=True)
-    plan = planning.plan_migration(tmp_path)
+    plan = legacy.plan_migration(tmp_path)
     assert plan is not None
     api.migrate(plan)
     assert (tmp_path / '.pipeline/upgrade_pending.json').is_file()
     with pytest.raises(ValueError, match='read-only'):
         require_current_run(tmp_path)
-    assert planning.plan_full_rebuild(tmp_path) is not None
+    assert rebuilding.plan_full_rebuild(tmp_path) is not None
 
 
 def test_failed_header_update_rolls_back_names_and_preserves_original_snapshot(tmp_path: Path,
@@ -171,7 +173,7 @@ def test_failed_header_update_rolls_back_names_and_preserves_original_snapshot(t
     original, image, _ = _fits4_run(tmp_path)
     before = image.read_bytes()
     raw = original.read_bytes()
-    plan = planning.plan_migration(tmp_path)
+    plan = legacy.plan_migration(tmp_path)
     assert plan is not None
 
     def fail(*args: Any, **kwargs: Any) -> None:
@@ -204,7 +206,7 @@ def test_pre4_legacy_final_name_migrates_to_its_actual_stage(tmp_path: Path) -> 
     payload['artifacts'] = {kind: 'fits_array.tif' if value == cst.ARRAY_NAME else value
                              for kind, value in payload['artifacts'].items()}
     path.write_text(json.dumps(payload))
-    plan = planning.plan_migration(tmp_path)
+    plan = legacy.plan_migration(tmp_path)
     assert plan is not None
     migrated = api.migrate(plan)[0]
     assert migrated.migration_checkpoint == cst.StepName.BG_SUB

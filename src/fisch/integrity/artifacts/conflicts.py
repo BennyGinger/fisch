@@ -8,12 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from fisch.environment import constant as cst
-from fisch.workflows.artifacts import geometry, is_branch, read_metadata
+from fisch.run_data.api import geometry, is_branch, read_metadata, ExperimentState
 from fisch.integrity.artifacts.models import ArtifactRecord
 from fisch.integrity.artifacts.settings import settings_problem
 from fisch.integrity.artifacts.impact import overwrite_steps
 from fisch.workflows.definitions import configured_profile, resolve_inputs, DEFINITIONS
-from fisch.workflows.experiments import ExperimentState
 from scope_io.metadata.models import ImageMetadata
 
 
@@ -68,7 +67,9 @@ def _can_replace_result(record: ArtifactRecord,
     """
     Allow an intentional rerun to replace old settings or lineage when its inputs exist.
     """
-    if record.problem or record.legacy or record.step is None or state is None or state.compacted:
+    if record.problem or record.legacy or record.step is None or state is None:
+        return False
+    if state.compacted and record.step not in (cst.StepName.EXTRACT, cst.StepName.DISTANCE_PROFILE):
         return False
     try:
         resolve_inputs(state, configured_profile(DEFINITIONS[record.step].profile, config))
@@ -109,8 +110,14 @@ def _reference_problem(record: ArtifactRecord,
         if ref.get("external"):
             continue
         parent = (record.path.parent / ref["artifact_path"]).resolve()
-        if state is not None and state.compacted and not pre_run and parent.parent == state.workdir and not parent.is_file():
+        if state is not None and state.compacted and parent.parent == state.workdir and not parent.is_file():
             continue
+        # Historical references identify revisions, not whichever new computation
+        # now occupies the old raw-tracking filename.
+        if parent.name in cst.RAW_TRACKING_NAMES:
+            relocated = parent.with_name(cst.MASK_TRACK_REPAIRED)
+            if relocated.is_file() and read_metadata(relocated).artifact.created_at == ref.get('created_at'):
+                parent = relocated
         if parent in problems:
             return f"Upstream input is outdated: {parent.name}"
         if not parent.is_file():
@@ -162,12 +169,22 @@ def _configured_input_problem(record: ArtifactRecord,
     if (record.metadata is None or state is None or record.step is None
             or record.step in (cst.StepName.CONVERT, cst.StepName.EDIT_TRACK) or state.compacted):
         return ""
+    if (record.step == cst.StepName.REPAIR_TRACK
+            and "repair_track" not in record.metadata.custom_metadata.get("steps", {})):
+        return ""
     try:
         profile = configured_profile(DEFINITIONS[record.step].profile, config)
         expected = resolve_inputs(state, profile)
         recorded = {(record.path.parent / ref["artifact_path"]).resolve()
                     for ref in _recorded_inputs(record.metadata)}
         for path in expected.values():
+            if path.name == cst.MASK_TRACK_REPAIRED:
+                final_metadata = read_metadata(path)
+                if ('repair_track' not in final_metadata.custom_metadata.get('steps', {})
+                        and any(ref.get('artifact_path') in cst.RAW_TRACKING_NAMES
+                                and ref.get('created_at') == final_metadata.artifact.created_at
+                                for ref in _recorded_inputs(record.metadata))):
+                    continue
             if path.resolve() not in recorded:
                 if record.metadata.custom_metadata.get("migration"):
                     return f"Upstream input {path.name} is now available or changed; the preserved migrated result has unverified lineage."

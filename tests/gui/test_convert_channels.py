@@ -15,7 +15,7 @@ from fisch.gui.settings import SettingsAdapter, StepSettingsEditor
 from fisch.settings.models import ConvertSettings
 from fisch.tasks.convert import convert
 from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 
 
 @pytest.mark.parametrize("initial", ["all", ["GFP", "BFP"]])

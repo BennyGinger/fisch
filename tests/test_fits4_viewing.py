@@ -1,12 +1,13 @@
 """Real-file coverage of current, compacted, branch and legacy viewing contracts."""
+from fisch.legacy import api as legacy
 import numpy as np
 import pytest
 import tifffile
 from scope_io import ScopeIO
 from fisch.environment import constant as cst, naming
-from fisch.workflows.artifacts.provenance import require_writable
+from fisch.file_management.guards import require_writable
 from fisch.gui.viewer.tracking.session import TrackingViewerSession
-from fisch.workflows.artifacts.branch_masks import refresh_branch
+from fisch.file_management.geometry import refresh_branch
 
 
 def write(path, *, kind='image_raw', custom=None):
@@ -25,7 +26,7 @@ def test_viewer_loads_all_supported_artifacts(tmp_path, name):
     path = write(tmp_path / name, kind='tracking' if is_track else 'segmentation')
     session = TrackingViewerSession(path)
     assert session.is_tracking == is_track
-    assert session.read_only == naming.is_legacy_name(name)
+    assert session.read_only == legacy.is_legacy_name(name)
     assert session.display_frame().shape == (8, 8)
     session.close()
 

@@ -13,11 +13,8 @@ from fisch.integrity.artifacts.models import ArtifactRecord, ArtifactReport
 from fisch.integrity.inputs import RawInputReport, inspect_raw_inputs
 from fisch.integrity.artifacts.tables import masters_with_outdated_inputs, outdated_master_tables
 from fisch.integrity.artifacts.impact import downstream_steps, overwrite_steps, rebuild_sources
-from fisch.workflows.experiments import (ExperimentState,
-                                         active_states,
-                                         discover_saved_states,
-                                         collect_supported_files,
-                                         active_raw_files)
+from fisch.run_data.api import ExperimentState, discover_saved_states
+from fisch.input_selection import active_states, collect_supported_files, active_raw_files
 from .inventory import _collect_records, _missing_input_records
 from .conflicts import _propagate_conflicts
 
@@ -40,7 +37,8 @@ def inspect_run(root: Path, config: Mapping[str, Any], *,
     states = list(discover_saved_states(root) if states is None else states)
     conversion = config.get('convert', {})
     if conversion.get('enabled') and not conversion.get('params', {}).get('channel_labels'):
-        raw = raw_report if raw_report is not None else inspect_raw_inputs(root, active_raw_files(collect_supported_files(root), states))
+        raw = (raw_report if raw_report is not None else
+               inspect_raw_inputs(root, active_raw_files(collect_supported_files(root, states=states), states), states=states))
         config = deepcopy(dict(config))
         config['convert'].setdefault('params', {})['source_channel_colors'] = raw.expected_channel_colors
     states_by_directory: dict[Path, ExperimentState] = {}

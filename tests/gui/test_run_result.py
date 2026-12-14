@@ -13,7 +13,7 @@ from fisch.gui.run_result.dialog import RunResultDialog, show_run_result
 from fisch.workflows.runtime.progress import RunProgress, StageStatus, WorkflowStage
 from fisch.workflows.runtime.progress.outcome import RunOutcome, RunResult, summarize_run
 from fisch.workflows.runtime.errors import PipelineCancelled
-from fisch.workflows.planning.rebuild import ProcessingPlan
+from fisch.rebuild.api import (RebuildPlan)
 from fisch.cli.interactive import run_pipeline_cli
 from test_compaction import prepared
 
@@ -125,7 +125,7 @@ def test_nested_cli_maintenance_suppresses_completion(tmp_path: Path, monkeypatc
         Start a nested maintenance event loop from the outer completion dialog.
         """
         completed.append(result)
-        run_pipeline_cli(settings, maintenance=ProcessingPlan(tmp_path, 'rebuild', {}, ()))
+        run_pipeline_cli(settings, maintenance=RebuildPlan(tmp_path, 'rebuild', {}, ()))
 
     monkeypatch.setattr('fisch.cli.interactive.show_run_result', completion)
     run_pipeline_cli(settings)

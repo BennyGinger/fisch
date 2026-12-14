@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 import json
 from typing import Any
 from scope_io import ScopeIO
 from scope_io.metadata.channel_colors import conversion_channel_labels
 
+from fisch.legacy.api import recorded_step_parameters, historical_repair_settings
 from fisch.environment.constant import StepName
 from fisch.settings.loader import resolve_step_params
 from fisch.settings.models import (BGSubSettings,
@@ -42,18 +44,6 @@ def _same(first: Any, second: Any) -> bool:
     return json.dumps(first, sort_keys=True, default=str) == json.dumps(second, sort_keys=True, default=str)
 
 
-def _recorded_payload(entry: Mapping[str, Any], settings: SettingsModel) -> dict[str, Any]:
-    """
-    Normalize registration aliases without hiding contradictory or changed parameters.
-    """
-    payload = {key: value for key, value in entry.items() if key not in ("channel", "timestamp", "channel_label")}
-    if isinstance(settings, (RegisterTimeSettings, RegisterChannelSettings)) and "backend" in payload:
-        algorithm = payload.setdefault("algorithm", payload["backend"])
-        if payload["backend"] == algorithm:
-            payload.pop("backend")
-    return payload
-
-
 def settings_problem(record: ArtifactRecord, config: Mapping[str, Any]) -> str:
     """
     Report changed processing parameters without treating execution controls as changes.
@@ -61,6 +51,14 @@ def settings_problem(record: ArtifactRecord, config: Mapping[str, Any]) -> str:
     if record.metadata is None or record.step is None or record.step not in config or record.step == StepName.EDIT_TRACK:
         return ""
     saved = record.metadata.custom_metadata.get("steps", {}).get(record.step, {})
+    if not saved and record.step == StepName.REPAIR_TRACK:
+        saved = historical_repair_settings(record.metadata.custom_metadata.get('steps', {}))
+        if saved is None:
+            return "Cannot verify historical repair settings."
+        track_record = replace(record, step=StepName.TRACK)
+        track_problem = settings_problem(track_record, config)
+        if track_problem:
+            return track_problem
     if not saved:
         return ""
     try:
@@ -74,7 +72,7 @@ def settings_problem(record: ArtifactRecord, config: Mapping[str, Any]) -> str:
         expected = {entry.channel: entry.to_payload_dict() for entry in settings.channels}
         actual: dict[str, Any] = {}
         for entry in channels.values():
-            values = _recorded_payload(entry, settings)
+            values = recorded_step_parameters(str(record.step), entry)
             label = entry.get("channel_label")
             if label is None:
                 return ""
@@ -83,7 +81,7 @@ def settings_problem(record: ArtifactRecord, config: Mapping[str, Any]) -> str:
     else:
         expected_params = _payload(settings)
         recorded = [saved["params"]] if saved.get("params") else list(channels.values())
-        actual_params = [_recorded_payload(entry, settings) for entry in recorded]
+        actual_params = [recorded_step_parameters(str(record.step), entry) for entry in recorded]
         if isinstance(settings, ConvertSettings):
             _resolve_conversion_labels(record, [expected_params, *actual_params], settings.source_channel_colors)
         differs = any(not _same(expected_params, entry) for entry in actual_params)

@@ -7,9 +7,8 @@ from typing import Any
 from pathlib import Path
 
 from fisch.environment import constant as cst
-from fisch.workflows.artifacts import is_branch
+from fisch.run_data.api import is_branch, ExperimentState
 from fisch.integrity.artifacts.models import ArtifactRecord
-from fisch.workflows.experiments import ExperimentState
 
 
 def overwrite_steps(config: Mapping[str, Any]) -> tuple[cst.StepName, ...]:

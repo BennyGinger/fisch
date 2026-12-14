@@ -4,15 +4,16 @@ from queue import Queue
 from threading import Event
 from time import monotonic, sleep
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 import pytest
 import tifffile
 
 from scope_io import ScopeIO
-from fisch.environment.constant import ARTI_IMG, ARTI_TRACK, StepName
+from fisch.environment.constant import ARTI_IMG, ARTI_TRACK, ARTI_TRACK_EDITED, StepName
 from fisch.workflows.runtime.progress import RunProgress, StageStatus, WorkflowStage
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import (
     DistanceProfileSettings, EditTrackSettings, ExtractSettings)
 from fisch.workflows.runtime.interactive.messages import (
@@ -48,9 +49,13 @@ def state(tmp_path, name):
     return ExperimentState(workdir=folder, artifacts={ARTI_IMG: image, "raw_image": image})
 
 
-def step(name, runner, settings=None):
-    return SimpleNamespace(settings=settings, spec=SimpleNamespace(
-        profile=SimpleNamespace(step_name=name), item_runner=runner))
+def step(name: StepName, runner: Any, settings: Any = None) -> SimpleNamespace:
+    """
+    Build a typed phase contract around lightweight injected execution.
+    """
+    from fisch.workflows.definitions import DEFINITIONS
+    return SimpleNamespace(settings=settings or SimpleNamespace(overwrite=False), spec=SimpleNamespace(
+        profile=DEFINITIONS[name].profile, item_runner=runner))
 
 
 @pytest.mark.parametrize(
@@ -329,7 +334,10 @@ def test_progress_records_parallel_process_and_drawing_join(tmp_path, monkeypatc
     assert finished.stage(WorkflowStage.ANALYSIS).status == StageStatus.COMPLETED
 
 
-def test_tracking_edit_replaces_active_artifact_before_analysis(tmp_path, monkeypatch):
+def test_tracking_edit_replaces_active_artifact_before_analysis(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Analysis receives accepted edits while genuine raw tracking remains available.
+    """
     current = state(tmp_path, 'edit')
     source = current.workdir / 'proc_masks_track.tif'
     edited = current.workdir / 'proc_track_edited.tif'
@@ -341,8 +349,11 @@ def test_tracking_edit_replaces_active_artifact_before_analysis(tmp_path, monkey
         artifact_path=source)
     analysed_paths = []
 
-    def analyse(settings, state, profile):
-        analysed_paths.append(state.artifact(ARTI_TRACK))
+    def analyse(settings: Any, state: ExperimentState, profile: Any) -> list[ExperimentState]:
+        """
+        Observe the independent edited artifact received by analysis.
+        """
+        analysed_paths.append(state.artifact(ARTI_TRACK_EDITED))
         return [state]
 
     edit_runtime = SimpleNamespace(
@@ -380,7 +391,8 @@ def test_tracking_edit_replaces_active_artifact_before_analysis(tmp_path, monkey
         {'edit_track': {'enabled': True}}, [current], interaction)
 
     assert analysed_paths == [edited]
-    assert final[0].artifact(ARTI_TRACK) == edited
+    assert final[0].artifact(ARTI_TRACK_EDITED) == edited
+    assert final[0].artifact(ARTI_TRACK) == source
     assert StepName.EDIT_TRACK in final[0].completed_steps
     params = final[0].metadata_dump['steps'][StepName.EDIT_TRACK]['params']
     assert params['operations_used'] == ['merge']
@@ -392,4 +404,4 @@ def test_tracking_edit_replaces_active_artifact_before_analysis(tmp_path, monkey
     )
     second = run_interactive_workflow(
         {'edit_track': {'enabled': True}}, final, reused)
-    assert second[0].artifact(ARTI_TRACK) == edited
+    assert second[0].artifact(ARTI_TRACK_EDITED) == edited

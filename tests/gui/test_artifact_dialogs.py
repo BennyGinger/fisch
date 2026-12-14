@@ -10,12 +10,12 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QDialog, QPushButton
 from scope_io import ScopeIO
 
-from fisch.workflows.planning.compaction import plan_compaction
+from fisch.file_management.compaction import plan_compaction
 from fisch.environment import constant as cst
 from fisch.gui.file_management.compaction import publish_compaction
 from fisch.gui.artifact_decisions import choose_artifacts
 from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport
-from fisch.workflows.experiments import ExperimentState, save_experiment_state, discover_saved_states
+from fisch.run_data.api import ExperimentState, save_experiment_state, discover_saved_states
 
 _APP: QApplication | None = None
 
@@ -33,7 +33,7 @@ def application() -> QApplication:
 @pytest.mark.parametrize('title,expected,legacy', [
     ('Selected step only', 'selected', False),
     ('Selected step and downstream', 'rebuild', False),
-    ('Cancel', 'cancel', False), ('Rebuild results…', 'rebuild', True)])
+    ('Cancel', 'cancel', False), ('Rebuild…', 'rebuild', True)])
 @pytest.mark.parametrize('outdated_master', [False, True])
 def test_shared_preflight_choices(tmp_path: Path, title: str, expected: str, legacy: bool, outdated_master: bool) -> None:
     """

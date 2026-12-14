@@ -28,8 +28,8 @@ from fisch.settings.models import RegisterTimeSettings, SegmentSettings
 from fisch.tasks.common.table_results import save_parquet
 from fisch.integrity.artifacts import inspect_run
 from fisch.file_management.api import require_current_source
-from fisch.workflows.experiments import ExperimentState, discover_saved_states
-from fisch.workflows.experiments.conversion import imported_channel_names
+from fisch.run_data.api import ExperimentState, discover_saved_states
+from fisch.channel_labels import imported_channel_names
 from fisch.workflows.definitions.inputs import configured_profile, resolve_inputs
 from fisch.workflows.definitions.registry import REGISTRY
 

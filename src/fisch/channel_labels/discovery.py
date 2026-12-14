@@ -6,16 +6,14 @@ import json
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
-from fisch.environment.paths import is_internal_path
+from fisch.run_data.layout import is_internal_path, experiment_state_path
 from scope_io import ScopeIO
 from fisch.channel_labels.lock import run_write_guard
 from fisch.channel_labels.model import LabelPlan
 from fisch.channel_labels.documents import labels_in_settings, labels_in_state, labels_in_table, labels_in_workflow_meta
 from fisch.environment import constant as cst
 from fisch.settings.loader import run_settings_path
-from fisch.environment.paths import experiment_state_path
-from fisch.workflows.experiments import discover_saved_states
-from fisch.workflows.artifacts.provenance import read_metadata
+from fisch.run_data.api import discover_saved_states, read_metadata
 
 
 _TIFF_NAMES = {name for name in cst.MANAGED_NAMES if name.endswith(".tif")}
@@ -149,5 +147,3 @@ def files_to_update(plan: LabelPlan, proposed: Mapping[int, str]) -> tuple[Path,
                      if any(old in present and old != new for old, new in mappings[path]))
     changed = {old for index, old in plan.labels if labels[index] != old}
     return tuple(path for path, present in plan.file_labels if changed.intersection(present))
-
-

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import RLock
 import numpy as np
 from numpy.typing import NDArray
-from fisch.environment.paths import ensure_metadata_directory, experiment_cache
+from fisch.run_data.layout import ensure_metadata_directory, experiment_cache
 
 
 class PreviewCancelled(Exception):

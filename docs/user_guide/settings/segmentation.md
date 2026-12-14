@@ -53,3 +53,15 @@ helper channel. Execution and overwrite controls apply to the whole step.
 ## Run and inspect segmentation
 
 Save the preview settings, return to the main GUI, enable Segmentation, and use **Run pipeline**. Inspect `proc_masks_seg.tif` with [Image / Mask Viewer](../viewers.md). For changes to existing masks, review the [overwrite choices](../reprocessing_and_file_management.md#review-overwrites-and-input-conflicts). Tracking and measurements based on an older mask may need rerunning.
+
+## Resource execution
+
+Segmentation defaults to three independent persistent model processes, retaining
+denoising and all scientific settings. **Workers** can lower that limit; Serial
+uses one. Tracking has exclusive GPU ownership while it runs, and its independent
+CPU Repair step can overlap later GPU work. Confirmed CUDA out-of-memory failures
+drain the active model pool and retry unfinished segmentation with two, then one
+worker. Completed outputs are preserved and the reduced cap lasts for the run.
+Other scientific errors are reported normally. Larger images and different GPUs
+can require fewer workers; automatic recovery does not guarantee every image
+will fit even with one worker.

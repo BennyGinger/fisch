@@ -17,7 +17,7 @@
 
 - [x] Follow-up: toggle **Exclude others** / **Re-include others** from the outsiders' saved state, disable an empty complement, and use smaller fonts for both action buttons. Re-including others preserves the selected experiments' inclusion. Persistence, mixed selection and layout checks pass: **53 focused tests**, **Pyright 0 errors and 0 warnings**, and clean `git diff --check`.
 
-- [x] Add **Exclude others** beside **Exclude exps.** / **Re-include exps.** in the selection row.
+- [x] Add **Exclude others** beside **Exclude** / **Re-include** in the selection row.
 - [x] Reuse saved exclusion and the writer lock to activate the selected converted experiments and exclude the others; preserve existing migration restrictions.
 - [x] Summarize multiple selected folders and covered experiments in the Selected display. Preserve wrapping and let the display take height from the tree, with tool buttons on their own row below.
 - [x] Validate selected-only overwrite, migration restrictions, browser actions and wrapping; run Pyright.
@@ -41,7 +41,7 @@ configuration for the current environment and workspace package sources.
 
 ## Implementation notes
 
-- `workflows/experiments/exclusion.py` owns active-state filtering, folder selection and saved inclusion changes. Discovery continues to return excluded experiments.
+- `fisch.input_selection.exclusion` now owns active-state filtering, folder selection and saved inclusion changes. Discovery continues to return excluded experiments.
 - Inclusion changes use the existing run writer lock. Browser selections are deduplicated, and actions are disabled while processing. Adopted migration checkpoints must be fully rebuilt before inclusion changes are available.
 - Excluded siblings are skipped when an acquisition is reconverted. Their state and individual outputs remain unchanged. Per-series history restoration also retains the current inclusion choice.
 - The artifact checker omits excluded series from processing conflicts. Raw acquisitions with all known series excluded are omitted from conversion checks. Compaction and full-rebuild planning use active states.
@@ -60,3 +60,6 @@ configuration for the current environment and workspace package sources.
 - `git diff --check` passed.
 - Validation is Linux/offscreen; no native Windows or large-acquisition performance validation was performed.
 - Amber-file follow-up: 51 focused browser, portable-file, artifact-check and exclusion tests passed. The main-window integration check publishes an upstream revision, verifies amber on the individual and master Parquets, then verifies that regenerated outputs clear the color. Changed modules and tests pass Pyright with 0 errors and 0 warnings.
+
+The shared raw-input ignore mechanism and package move are recorded in
+[Input selection](../input_selection_plan.md).

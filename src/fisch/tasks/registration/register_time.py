@@ -4,7 +4,7 @@ import logging
 
 from stackalign import RegisterModel
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import RegisterTimeSettings
 from fisch.tasks.common.artifact_results import save_step_result
 from fisch.tasks.common.preparation import load_input_reader, resolve_step_run

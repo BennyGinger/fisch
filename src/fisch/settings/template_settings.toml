@@ -100,8 +100,8 @@ enabled = false
 
 [segment.params]
 overwrite = false
-execution = "thread" # serial | thread | process
-workers = "None" # "None" lets the executor select the worker count; ignored when execution = "serial".
+execution = "process" # Persistent independent segmentation workers.
+workers = 3 # Maximum GPU workers; confirmed CUDA OOM reduces this to 2, then 1.
 # ordered_execution = false # Internal ordering control; not exposed in the GUI.
 
 # Enter a target channel before enabling segmentation. Copy this block for
@@ -152,9 +152,14 @@ mode = "greedy_nodiv"
 pretrained_model = "general_2d"
 max_distance = 150.0
 
-[track.params.postprocess]
-# Optional cleanup for static or nearly static cells after tracking.
+[repair_track]
+# Optional cleanup for stationary cells; independent from tracking.
 enabled = false
+
+[repair_track.params]
+overwrite = false
+execution = "process"
+workers = 5
 shape_similarity = 0.9 # Minimum Dice similarity to the track's temporal consensus mask.
 minimum_appearances = 5 # Valid observations required to retain and complete a track.
 extrapolate_start = true # Copy the first valid mask to preceding frames.

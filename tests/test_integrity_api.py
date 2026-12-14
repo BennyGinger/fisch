@@ -16,8 +16,8 @@ from fisch.integrity.completion import RunDecision
 from fisch.integrity.inputs import InputReport
 from fisch.integrity.report import StepArtifactReport, UnavailableInspection
 from fisch.integrity.structure import StructureReport
-from fisch.workflows.experiments import save_experiment_state
-from fisch.workflows.planning import inspect_preflight, preview_rebuild
+from fisch.run_data.api import save_experiment_state
+from fisch.rebuild.api import (inspect_preflight, preview_rebuild)
 from test_experiment_exclusion import _series
 
 
@@ -252,3 +252,23 @@ def test_focused_step_retains_artifact_failure_and_completion(tmp_path: Path, mo
     assert isinstance(report.artifacts, UnavailableInspection)
     assert report.artifacts.reason == "artifact metadata is inaccessible"
     assert isinstance(report.completion, RunDecision) and report.completion.is_complete
+
+
+def test_availability_omission_and_failed_inspection_remain_distinct(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Keep unavailable reconstruction findings distinct from an omitted check.
+    """
+    omitted = api.inspect_run(tmp_path, {}, checks=())
+    assert omitted.availability is None
+
+    def unreadable(*args: Any, **kwargs: Any) -> None:
+        """
+        Simulate an inaccessible intermediate while inspecting availability.
+        """
+        raise OSError('tracking intermediate is unavailable')
+
+    monkeypatch.setattr(api, 'inspect_availability', unreadable)
+    checked = api.inspect_run(tmp_path, {}, checks=('availability',))
+    assert isinstance(checked.availability, UnavailableInspection)
+    assert 'tracking intermediate' in checked.availability.reason
+    assert checked.artifacts is None

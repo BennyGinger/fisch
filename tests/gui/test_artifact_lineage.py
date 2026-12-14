@@ -15,7 +15,7 @@ from fisch.gui.artifact_lineage import ArtifactLineageWidget, file_lineage, line
 from fisch.gui.file_preview.models import PreviewGroup
 from fisch.gui.artifact_decisions import choose_artifacts
 from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport
-from fisch.workflows.planning import PreflightReport
+from fisch.rebuild.api import (PreflightReport)
 
 
 _APP: QApplication | None = None

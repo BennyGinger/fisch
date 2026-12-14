@@ -1,7 +1,7 @@
 """Progress identifiers shared by interactive workflow paths."""
 
 from fisch.environment.constant import ARTI_IMG
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 
 
 def input_progress_id(state: ExperimentState) -> str:

@@ -14,14 +14,14 @@ from scope_io.metadata.models import ImageMetadata
 from fisch.environment import constant as cst
 from fisch.gui.settings import SettingsAdapter
 from fisch.settings.loader import resolve_step_params
-from fisch.workflows.artifacts.provenance import revision_payload
+from fisch.tasks.common.artifact_results import revision_payload
 from fisch.integrity.artifacts import inspect_run
 from fisch.integrity.artifacts import ArtifactRecord
 from fisch.integrity.artifacts.settings import settings_problem
-from fisch.workflows.planning import apply_decision
+from fisch.rebuild.api import (apply_decision)
 from fisch.workflows.definitions.inputs import configured_profile
 from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.experiments import ExperimentState, save_experiment_state
+from fisch.run_data.api import ExperimentState, save_experiment_state
 
 
 def test_segmentation_settings_conflict_propagates_and_can_be_reverted(tmp_path: Path) -> None:
@@ -46,7 +46,7 @@ def test_segmentation_settings_conflict_propagates_and_can_be_reverted(tmp_path:
             params = adapter.segmentation_settings().channels[0].to_payload_dict()
         elif step == cst.StepName.TRACK:
             params = {"channel_to_track": ["Green"], "backend": "trackastra",
-                      "postprocess": model.postprocess.model_dump(), **model.trackastra}
+                      **model.trackastra}
         else:
             params = model.model_dump()
         state = state.with_metadata(step_name=step, created_by=spec.profile.distribution,

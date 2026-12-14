@@ -13,7 +13,7 @@ from fisch.tasks.analysis.extraction.manager import ExtractionManager, resolve_e
 from fisch.tasks.analysis.extraction.compartment_export import export_compartments
 from fisch.workflows.definitions.inputs import configured_profile, resolve_inputs
 from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.integrity.artifacts.conflicts import _configured_input_problem
 from fisch.integrity.artifacts import ArtifactRecord
 from scope_io.metadata.models import ImageMetadata

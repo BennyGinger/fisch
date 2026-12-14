@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any, Generic, Literal, Mapping, TypeVar
 from fisch.environment.constant import ArtifactType, ArtifactName, StepName
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import SettingsModel
 
 
@@ -21,6 +21,7 @@ class StepProfile:
     input_alternatives: tuple[ArtifactType, ...] = ()
     additional_artifacts: tuple[ArtifactType, ...] = ()
     use_tracking_edits: bool = True
+    reuse_tracking_final: bool = False
 
 
 FischSettings = TypeVar("FischSettings", bound=SettingsModel)
@@ -89,9 +90,19 @@ def _run_scoped(runner: ItemRunner[FischSettings],
         if profile.step_name not in steps:
             return [state]
     # Checkpoint inspection shares StepProfile; import it at execution time.
-    from fisch.workflows.artifacts.checkpoints import checkpoint_complete
+    from fisch.integrity.completion import checkpoint_complete
     if checkpoint_complete(state, profile, getattr(settings, 'overwrite', False)):
         return [state]
+    from fisch.integrity.inputs.availability import reusable_output, ANALYSIS_STEPS
+    from fisch.legacy.api import legacy_final_without_raw
+    if (getattr(profile, 'reuse_tracking_final', False) and not settings.overwrite and legacy_final_without_raw(state)):
+        return [state]
+    if profile.step_name in ("segment", "track", "repair_track") and reusable_output(state, profile, settings):
+        return [state]
+    if state.compacted and profile.step_name not in ANALYSIS_STEPS:
+        if profile.step_name in state.completed_steps and not settings.overwrite:
+            return [state]
+        raise ValueError(f'{state.experiment_id}: compacted experiments allow analysis only. Rebuild before processing.')
     return runner(settings, state, profile)
 
 

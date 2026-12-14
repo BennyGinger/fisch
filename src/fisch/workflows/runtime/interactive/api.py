@@ -2,12 +2,15 @@
 Orchestrate automatic phases and interactive workflow inputs.
 """
 from concurrent.futures import ThreadPoolExecutor
+from fisch.workflows.runtime.resources import ScientificWorkers
 from pathlib import Path
 from queue import Queue
 from threading import Event
 from typing import Any, Mapping
 
-from fisch.workflows.experiments import ExperimentState, active_states
+from fisch.run_data.api import ExperimentState
+from fisch.input_selection import active_states
+from fisch.workflows.planning.scope import scope_compacted_processing
 from fisch.workflows.runtime.errors import PipelineCancelled
 from fisch.workflows.runtime.interactive.execution import PhaseExecutor
 from fisch.workflows.runtime.interactive.finalization import ExperimentFinalizer
@@ -37,7 +40,7 @@ def run_interactive_workflow(config: Mapping[str, Any],
     if step_delay_seconds < 0:
         raise ValueError("Demo step delay cannot be negative.")
 
-    states = active_states(states)
+    states = scope_compacted_processing(active_states(states))
     plan = InteractivePlan.from_steps(resolve_runtime_steps(config))
     progress = progress or RunProgress()
     for state in states:
@@ -62,8 +65,10 @@ def run_interactive_workflow(config: Mapping[str, Any],
     mask_outcomes: dict[Path, MaskCollectionOutcome] = {}
     final_states: list[ExperimentState] = []
 
-    with ThreadPoolExecutor(max_workers=1,
-                            thread_name_prefix="fisch-preparation") as pool:
+    with (ScientificWorkers() as scientific_workers,
+          ThreadPoolExecutor(max_workers=5, thread_name_prefix='fisch-computation') as computation_pool,
+          ThreadPoolExecutor(max_workers=1, thread_name_prefix="fisch-preparation") as pool):
+        executor.scientific_workers = scientific_workers
         preparation = pool.submit(producer.run)
         try:
             while not producer_done.is_set() or not prepared.empty() or pending:
@@ -77,7 +82,7 @@ def run_interactive_workflow(config: Mapping[str, Any],
                     pending, mask_outcomes, plan, interaction,
                     tracking_edits, finalizer, executor, final_states)
                 start_next_prepared(
-                    prepared, pending, plan, tracking_edits, executor)
+                    prepared, pending, plan, tracking_edits, executor, computation_pool)
 
             preparation.result()
             interaction.check_cancelled()

@@ -8,7 +8,8 @@ from PySide6.QtGui import QCloseEvent, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import QAbstractSpinBox, QFileDialog, QCheckBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QProgressBar, QPushButton, QSlider, QSplitter, QVBoxLayout, QWidget
 from fisch.gui.viewer.common.information_dialog import HelpRow
 from fisch.gui.help.dialog import info_button, show_help
-from fisch.workflows.artifacts.paths import image_for, first_image, image_input_for
+from fisch.run_data.api import image_for, first_image
+from fisch.tasks.common.preview import image_input_for
 from fisch.environment.constant import IMAGE_NAMES, ARRAY_NAME, StepName
 from fisch.gui.main_window.run_browser import DirectoryBrowser
 from fisch.gui.settings.wheel_widgets import FocusWheelComboBox, FocusWheelSlider

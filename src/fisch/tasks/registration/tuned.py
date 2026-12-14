@@ -20,7 +20,7 @@ from stackalign import RegisterModel, TransformModel
 from stackalign.preparation import FitPreparation
 from stackalign.planes import fit_planes
 from stackalign.constants import Method
-from fisch.environment.paths import ensure_metadata_directory, experiment_tuning
+from fisch.run_data.layout import ensure_metadata_directory, experiment_tuning
 from fisch.interaction.crop import CropBounds, validate_crop
 from fisch.settings.models import RegisterChannelSettings, RegisterTimeSettings
 from fisch.settings.registration import resolve_registration_plan

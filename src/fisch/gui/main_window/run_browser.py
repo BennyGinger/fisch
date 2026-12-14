@@ -4,8 +4,8 @@ from collections.abc import Iterable
 from typing import Any
 from PySide6.QtCore import QRectF, QSize, QObject, QPersistentModelIndex, QDir, QModelIndex, Qt, Signal, Slot
 from fisch.integrity.structure import RunCompatibility
-from fisch.workflows.experiments import ExperimentState
-from fisch.workflows.experiments.exclusion import selected_experiments
+from fisch.run_data.api import ExperimentState
+from fisch.input_selection import is_ignored, selected_experiments
 from pathlib import Path
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QStandardItemModel
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QFileSystemModel, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStyle, QTreeView, QVBoxLayout, QWidget
@@ -28,6 +28,8 @@ class _StatusFileSystemModel(QFileSystemModel):
         self.folder_exclusion: dict[Path, tuple[int, int]] = {}
         self._badge_icons: dict[tuple[int, bool], QIcon] = {}
         self.highlighted_paths: set[Path] = set()
+        self.ignored_paths: tuple[Path, ...] = ()
+        self.converted_paths: tuple[Path, ...] = ()
 
     def data(self,
              index: QModelIndex | QPersistentModelIndex,
@@ -44,6 +46,10 @@ class _StatusFileSystemModel(QFileSystemModel):
                 if role == Qt.ItemDataRole.ForegroundRole:
                     return QApplication.palette().color(QPalette.ColorRole.HighlightedText)
             excluded, total = self.folder_exclusion.get(folder, (0, 0))
+            ignored = (is_ignored(folder, self.ignored_paths) and not total
+                       and not is_ignored(folder, self.converted_paths))
+            if ignored:
+                excluded, total = 1, 1
             if excluded:
                 if role == Qt.ItemDataRole.ForegroundRole and excluded == total:
                     return QColor('#999999')
@@ -52,7 +58,8 @@ class _StatusFileSystemModel(QFileSystemModel):
                     if isinstance(base, QIcon):
                         return self._exclusion_icon(base, excluded == total)
                 if role == Qt.ItemDataRole.ToolTipRole:
-                    return ('Excluded from processing and analysis' if excluded == total else
+                    return ('Ignored raw input; re-include it to allow discovery' if ignored else
+                            'Excluded from processing and analysis' if excluded == total else
                             f'{excluded} of {total} experiments excluded')
             outdated = True if folder in self.outdated_files else self.folder_status.get(folder)
             if outdated is not None:
@@ -321,7 +328,9 @@ class RunDirectoryBrowser(DirectoryBrowser):
         self.selection_label.setSizePolicy(selection_policy)
         self._states: tuple[ExperimentState, ...] = ()
         self._processing = False
-        self.exclusion_button = QPushButton('Exclude exps.')
+        self._raw_files: tuple[Path, ...] = ()
+        self._ignored_paths: tuple[Path, ...] = ()
+        self.exclusion_button = QPushButton('Exclude')
         self.exclusion_button.setEnabled(False)
         self.exclusion_button.clicked.connect(self._request_exclusion)
         self.selection_path_layout.addWidget(self.exclusion_button)
@@ -363,24 +372,89 @@ class RunDirectoryBrowser(DirectoryBrowser):
         return [Path(self.model.filePath(index)) for index in self.tree.selectionModel().selectedRows()
                 if self.model.isDir(index)]
 
+    def set_input_selection(self, files: tuple[Path, ...], ignored_paths: tuple[Path, ...]) -> None:
+        """
+        Cache worker-prepared raw input and ignore inventories without filesystem scans.
+        """
+        self._raw_files = files
+        self._ignored_paths = ignored_paths
+
+    def selected_paths(self) -> list[Path]:
+        """
+        Return explicitly selected files and folders from the filesystem model.
+        """
+        if self.tree.model() is not self.model:
+            return []
+        return [Path(self.model.filePath(index)) for index in self.tree.selectionModel().selectedRows()]
+
+    def _fresh_files(self) -> tuple[Path, ...]:
+        """
+        Separate unconverted inputs from originals governed by portable experiment flags.
+        """
+        origins = {state.artifact('raw_image') for state in self._states if 'convert' in state.completed_steps}
+        return tuple(path for path in self._raw_files if path not in origins)
+
+    def ignore_targets(self, paths: list[Path], *, others: bool = False) -> list[Path]:
+        """
+        Choose raw rules without ignoring selected ancestors or converted experiments.
+        """
+        if not paths:
+            return []
+        fresh = self._fresh_files()
+        if others:
+            files = [path for path in fresh if not is_ignored(path, paths)]
+            rules = [rule for rule in self._ignored_paths
+                     if not is_ignored(rule, paths) and not any(is_ignored(path, [rule]) for path in paths)]
+            return sorted(set(files + rules))
+        targets: set[Path] = set()
+        for path in paths:
+            files = [candidate for candidate in fresh if is_ignored(candidate, [path])]
+            rules = [rule for rule in self._ignored_paths if is_ignored(rule, [path])]
+            inherited = any(is_ignored(path, [rule]) for rule in self._ignored_paths)
+            if not selected_experiments(self._states, [path]) and (files or rules or inherited or path.is_dir()):
+                targets.add(path)
+            else:
+                targets.update(files)
+                targets.update(rules)
+        return sorted(targets)
+
+    def _selection_values(self, paths: list[Path], *, others: bool = False) -> list[bool]:
+        """
+        Describe inclusion for raw inputs and converted experiments in one action scope.
+        """
+        selected = selected_experiments(self._states, paths)
+        states = self._other_experiments() if others else selected
+        raw = self.ignore_targets(paths, others=others)
+        values = [state.excluded for state in states]
+        fresh = self._fresh_files()
+        for path in raw:
+            contents = [candidate for candidate in fresh if is_ignored(candidate, [path])]
+            values.extend(is_ignored(candidate, self._ignored_paths) for candidate in contents or [path])
+        return values
+
     def _refresh_exclusion_action(self) -> None:
         """
-        Set one unambiguous action for active, excluded and mixed selections.
+        Offer the same reversible actions for ignored inputs and converted experiments.
         """
-        states = selected_experiments(self._states, self.selected_folders())
-        excluded = sum(state.excluded for state in states)
-        self.exclusion_button.setText('Re-include exps.' if states and excluded == len(states) else
-                                      'Exclude exps.')
-        eligible = bool(states) and all(state.migration_checkpoint is None for state in states)
+        paths = self.selected_paths()
+        states = selected_experiments(self._states, paths)
+        values = self._selection_values(paths)
+        restore = bool(values) and all(values)
+        self.exclusion_button.setText('Re-include' if restore else 'Exclude')
+        eligible = bool(values) and all(state.migration_checkpoint is None for state in states)
         self.exclusion_button.setEnabled(eligible and not self._processing)
-        self.exclusion_button.setToolTip('Exclude from processing and analysis; existing files remain inspectable.' if eligible else
-                                         'Select converted experiments. Migrated results require a full rebuild first.')
+        self.exclusion_button.setToolTip(
+            'Re-include selected inputs. Ignored parent folders must be re-included as a whole.' if restore else
+            'Ignore unconverted files/folders and exclude converted experiments from processing and analysis. '
+            'Existing files remain inspectable.' if eligible else
+            'Select raw input files/folders or converted experiments. Migrated results require a full rebuild first.')
         others = self._other_experiments()
-        reinclude_others = bool(others) and all(state.excluded for state in others)
+        other_values = self._selection_values(paths, others=True) if paths else []
+        reinclude_others = bool(other_values) and all(other_values)
         self.exclude_others_button.setText('Re-include others' if reinclude_others else 'Exclude others')
-        self.exclude_others_button.setToolTip('Re-include the other converted experiments in this run.' if reinclude_others else
-                                              'Keep the selected experiments active and exclude all other converted experiments in this run.')
-        others_eligible = eligible and bool(others) and all(state.migration_checkpoint is None for state in others)
+        self.exclude_others_button.setToolTip('Re-include inputs outside the selection.' if reinclude_others else
+                                              'Exclude inputs outside the selection; selected inputs keep their inclusion state.')
+        others_eligible = eligible and bool(other_values) and all(state.migration_checkpoint is None for state in others)
         self.exclude_others_button.setEnabled(others_eligible and not self._processing)
         self._refresh_selection_display(states)
 
@@ -389,7 +463,7 @@ class RunDirectoryBrowser(DirectoryBrowser):
         Keep the display consistent with the complete selection after a click.
         """
         super()._set_selected_path(selected)
-        self._refresh_selection_display(selected_experiments(self._states, self.selected_folders()))
+        self._refresh_selection_display(selected_experiments(self._states, self.selected_paths()))
 
     def _refresh_selection_display(self, states: list[ExperimentState]) -> None:
         """
@@ -414,22 +488,22 @@ class RunDirectoryBrowser(DirectoryBrowser):
         Request one inclusion value for the selected experiment folders.
         """
         if self.exclusion_button.isEnabled():
-            states = selected_experiments(self._states, self.selected_folders())
-            self.exclusion_requested.emit(self.selected_folders(), not all(state.excluded for state in states))
+            paths = self.selected_paths()
+            self.exclusion_requested.emit(paths, not all(self._selection_values(paths)))
 
     def _request_exclude_others(self) -> None:
         """
         Request one exclusion value for the other converted experiments.
         """
         if self.exclude_others_button.isEnabled():
-            self.exclude_others_requested.emit(self.selected_folders(),
-                                               not all(state.excluded for state in self._other_experiments()))
+            paths = self.selected_paths()
+            self.exclude_others_requested.emit(paths, not all(self._selection_values(paths, others=True)))
 
     def _other_experiments(self) -> list[ExperimentState]:
         """
         Return converted experiments outside the current folder selection.
         """
-        selected = {state.workdir for state in selected_experiments(self._states, self.selected_folders())}
+        selected = {state.workdir for state in selected_experiments(self._states, self.selected_paths())}
         return [state for state in self._states if 'convert' in state.completed_steps and state.workdir not in selected]
 
     def set_experiment_status(self, status: RunCompatibility | None,
@@ -444,10 +518,23 @@ class RunDirectoryBrowser(DirectoryBrowser):
         self._states = status.states if status is not None else ()
         if status is not None:
             for state in status.states:
+                original = state.artifact('raw_image')
+                if original is not None:
+                    excluded, total = exclusion.get(original, (0, 0))
+                    exclusion[original] = (excluded + int(state.excluded), total + 1)
                 current = state.workdir
                 while current == status.root or status.root in current.parents:
                     excluded, total = exclusion.get(current, (0, 0))
                     exclusion[current] = (excluded + int(state.excluded), total + 1)
+                    if current == status.root:
+                        break
+                    current = current.parent
+            for path in self._fresh_files():
+                current = path
+                ignored = int(is_ignored(path, self._ignored_paths))
+                while current == status.root or status.root in current.parents:
+                    excluded, total = exclusion.get(current, (0, 0))
+                    exclusion[current] = (excluded + ignored, total + 1)
                     if current == status.root:
                         break
                     current = current.parent
@@ -467,6 +554,8 @@ class RunDirectoryBrowser(DirectoryBrowser):
             if status.outdated:
                 folders[status.root] = True
         previous = self.model.folder_status.keys() | self.model.folder_exclusion.keys() | self.model.outdated_files
+        self.model.ignored_paths = self._ignored_paths
+        self.model.converted_paths = tuple(state.workdir for state in self._states)
         self.model.folder_status = folders
         self.model.folder_exclusion = exclusion
         self.model.outdated_files = set(outdated_files) if status is not None else set()

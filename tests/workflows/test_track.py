@@ -7,8 +7,9 @@ from tifffile import imwrite
 from scope_io import ScopeIO
 
 from fisch.environment.constant import StepName
-from fisch.workflows.experiments import ExperimentState
-from fisch.settings.models import ConvertSettings, TrackSettings
+from fisch.run_data.api import ExperimentState
+from fisch.settings.models import ConvertSettings, TrackSettings, RepairTrackSettings
+from fisch.tasks.tracking.repair import repair_track
 from fisch.tasks.convert import convert
 from fisch.tasks.tracking.track import track
 from fisch.workflows.definitions.registry import REGISTRY
@@ -69,10 +70,14 @@ def test_tracking_channels_are_independent_and_keep_identity(
     tracker = Tracker()
     monkeypatch.setattr(backend_module, "TrackModel", lambda **kwargs: tracker)
     result = track(
-        TrackSettings(channel_to_track=channels,
-                      postprocess={"enabled": postprocess, "minimum_appearances": 1}),
+        TrackSettings(channel_to_track=channels),
         state, PROFILE,
     )[0]
+    if postprocess:
+        result = repair_track(RepairTrackSettings(minimum_appearances=1), result,
+                               REGISTRY[StepName.REPAIR_TRACK].profile)[0]
+        repaired = result.artifact("tracking_repaired")
+        assert repaired is not None and repaired.is_file()
     expected_indices = [{"GFP": 0, "RFP": 2}[label] for label in channels]
     assert tracker.calls == [index + 1 for index in expected_indices]
     output = ScopeIO.from_path(result.artifact("tracking"))
@@ -107,7 +112,7 @@ def test_channel_failure_does_not_replace_existing_tracking(monkeypatch, tmp_pat
     first = track(TrackSettings(channel_to_track=["GFP"]), state, PROFILE)[0]
     output_path = first.artifact("tracking")
     saved_output = output_path.read_bytes()
-    from fisch.environment.paths import experiment_state_path
+    from fisch.run_data.layout import experiment_state_path
     state_path = experiment_state_path(first.workdir)
     saved_state = state_path.read_bytes()
     tracker.fail_on = 3

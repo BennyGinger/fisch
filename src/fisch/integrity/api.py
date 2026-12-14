@@ -6,15 +6,17 @@ from typing import Any, Literal, TypeVar
 
 from fisch.environment import constant as cst
 from fisch.workflows.definitions import DEFINITIONS
-from fisch.workflows.experiments import ExperimentState, active_states, discover_saved_states
+from fisch.run_data.api import ExperimentState, discover_saved_states
+from fisch.input_selection import active_states
 from . import artifacts as artifact_checks
 from .completion import decide_run
 from .inputs import InputReport, inspect_inputs
+from .inputs.availability import inspect_availability
 from .report import RunIntegrityReport, StepArtifactReport, StepIntegrityReport, UnavailableInspection
 from .space import inspect_space
 from .structure import StructureReport, inspect_structure
 
-IntegrityDomain = Literal["structure", "inputs", "artifacts", "completion", "space"]
+IntegrityDomain = Literal["structure", "inputs", "artifacts", "completion", "space", "availability"]
 InspectionResult = TypeVar("InspectionResult")
 
 
@@ -22,10 +24,11 @@ InspectionResult = TypeVar("InspectionResult")
 def inspect_run(root: Path, 
                 config: Mapping[str, Any], 
                 *,
-                checks: Sequence[IntegrityDomain] = ("structure", "inputs", "artifacts", "completion"),
+                checks: Sequence[IntegrityDomain] = ("structure", "inputs", "artifacts", "completion", "availability"),
                 pre_run: bool = True, 
                 required_bytes: int | None = None, 
                 action: str = "run the requested processing",
+                states: Sequence[ExperimentState] | None = None,
                 ) -> RunIntegrityReport:
     """
     Inspect requested domains and reuse their findings in nested series/step reports.
@@ -40,7 +43,7 @@ def inspect_run(root: Path,
     a budget produces an unavailable result instead of a misleading success.
     """
     root = root.expanduser().resolve()
-    states = discover_saved_states(root) if any(check != "space" for check in checks) else []
+    states = list(states) if states is not None else discover_saved_states(root) if any(check != "space" for check in checks) else []
     structure = _inspect(lambda: inspect_structure(root, states=states)) if "structure" in checks else None
     inputs = _inspect(lambda: inspect_inputs(root, config, states=states)) if "inputs" in checks else None
     artifacts: artifact_checks.ArtifactReport | UnavailableInspection | None = None
@@ -75,7 +78,8 @@ def inspect_run(root: Path,
                                                              completion="completion" in checks, 
                                                              pre_run=pre_run)
                                             for step in cst.WORKFLOW_ORDER if step in selected}
-    return RunIntegrityReport(structure, inputs, artifacts, space, steps)
+    availability = (_inspect(lambda: inspect_availability(states, config)) if 'availability' in checks else None)
+    return RunIntegrityReport(structure, inputs, artifacts, space, steps, availability)
 
 
 def inspect_step(state: ExperimentState, 
@@ -143,4 +147,3 @@ def _step_report(state: ExperimentState,
                            overwrite, requested_items)
                 if completion else None)
     return StepIntegrityReport(findings, decision)
-

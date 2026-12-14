@@ -13,7 +13,7 @@ from typing import Any
 from numpy.typing import NDArray
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QImage
-from fisch.environment.paths import ensure_metadata_directory, experiment_cache
+from fisch.run_data.layout import ensure_metadata_directory, experiment_cache
 from fisch.gui.viewer.tracking.path_item import PreparedPaths
 
 

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QGridLayout, QLabel, QPlainTextEdit, QToolButton, 
 from fisch.integrity.structure import LocationReport
 from fisch.integrity.structure import RunCompatibility
 from fisch.integrity.artifacts import ArtifactReport
-from fisch.workflows.planning.api import full_rebuild_folders
+from fisch.rebuild.api import full_rebuild_folders
 
 
 @dataclass(frozen=True)
@@ -30,10 +30,10 @@ def _processing_messages(report: ArtifactReport) -> tuple[str, str]:
     """
     if report.analysis_only_rebuild:
         return ('The master tables are out of date. They no longer match the experiments or results included in this run.',
-                'Rebuild analysis would combine the currently included experiments into new master tables. '
+                'Rebuild would combine the currently included experiments into new master tables. '
                 'It would reuse existing images and individual measurements.')
     return ('Some results use older inputs, different settings, or files that are now missing.',
-            'Rebuild outdated results would recalculate the affected files and their downstream results. '
+            'Rebuild would recalculate the affected files and their downstream results. '
             'Existing versions would be backed up first. This could take time and change the results.')
 
 

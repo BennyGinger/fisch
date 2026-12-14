@@ -8,7 +8,7 @@ from numpy.typing import NDArray
 from PySide6.QtCore import QEventLoop, QThread, Qt, Signal, Slot
 from PySide6.QtGui import QColor, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import QApplication, QColorDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTabWidget, QWidget
-from fisch.workflows.artifacts.paths import image_for, first_image
+from fisch.run_data.api import image_for, first_image
 from fisch.environment.constant import IMAGE_NAMES, ARRAY_NAME, REFERENCE_TEMPLATE, ROI_TEMPLATE
 from fisch.gui.theme import STEP_TAB_BAR_STYLE
 from fisch.gui.viewer.common.base_window import ImageToolWindow
@@ -223,7 +223,7 @@ class MaskDrawingWindow(ImageToolWindow):
         """
         Open source.
         """
-        from fisch.environment.naming import branch_files
+        from fisch.legacy.api import (branch_files)
         if reference_path is None:
             reference_path = next(iter(branch_files(source.parent, REFERENCE_TEMPLATE)), None)
         if roi_path is None:

@@ -6,7 +6,8 @@ from typing import Any
 
 from fisch.environment.constant import StepName
 from fisch.workflows.runtime.progress import RunProgress, StageStatus, WorkflowStage
-from fisch.workflows.experiments import ExperimentState, active_states
+from fisch.run_data.api import ExperimentState
+from fisch.input_selection import active_states
 from fisch.workflows.runtime.errors import AllExperimentsFailed
 from fisch.workflows.runtime.interactive.progress import input_progress_id
 from fisch.workflows.runtime.scheduler import resolve_runtime_steps

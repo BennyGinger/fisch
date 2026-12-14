@@ -6,7 +6,7 @@ from typing import Any, Mapping
 
 import pytest
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.resolution import apply_overwrite_cascade
 from fisch.workflows.runtime.batch import run_batch_workflow
 

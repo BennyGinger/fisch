@@ -16,8 +16,8 @@ from PySide6.QtWidgets import QCheckBox, QColorDialog, QDialog, QDialogButtonBox
 from fisch.gui.settings.wheel_widgets import FocusWheelComboBox, FocusWheelSpinBox
 from fisch.interaction import FischImageSession
 from fisch.environment import constant as cst
-from fisch.workflows.artifacts.paths import first_image, image_for
-from fisch.workflows.experiments import collect_supported_files
+from fisch.run_data.api import first_image, image_for
+from fisch.input_selection import collect_supported_files
 from fisch.environment.constant import ARRAY_NAME, MASK_TRACK, MASK_TRACK_EDITED, MASK_TRACK_EDITED_FILTERED
 from fisch.gui.viewer.common.base_window import ImageToolWindow
 from fisch.gui.viewer.common.information_dialog import TRACKING_HELP
@@ -985,7 +985,8 @@ class TrackingViewerWindow(ImageToolWindow):
             self.status_label.setText(str(error))
             return
         session = self._tracking_session
-        if session.read_only and self._pipeline_request is not None:
+        if (session.read_only and self._pipeline_request is not None
+                and not session.is_compacted):
             from fisch.workflows.planning import require_current_run
             require_current_run(self.directory_browser.root_path or source.parent, allow_pending_rebuild=True)
             session.read_only = False

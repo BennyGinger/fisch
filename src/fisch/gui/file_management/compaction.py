@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QWidget, QDialog, QDialogButtonBox, QLabel, QVBoxL
 from fisch.file_management.api import CompactionPlan
 from fisch.integrity.artifacts import ArtifactReport
 from pathlib import Path
-from fisch.workflows.planning.api import compact_run
+from fisch.file_management.api import compact_run
 from fisch.file_management.api import apply_compaction
 from fisch.gui.artifact_decisions import choose_artifacts
 from fisch.gui.file_management.tasks import run_file_task

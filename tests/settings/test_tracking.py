@@ -1,42 +1,28 @@
-from __future__ import annotations
+"""Tracking and repair settings have independent responsibilities."""
 
 import pytest
 from pydantic import ValidationError
 
-from fisch.settings.models import TrackSettings
+from fisch.settings.models import RepairTrackSettings, TrackSettings
 
 
-def test_tracking_postprocess_defaults_to_disabled() -> None:
-    settings = TrackSettings(channel_to_track=["GFP"])
+def test_tracking_has_no_repair_parameters() -> None:
+    """
+    Keep tracking provenance independent from later repair settings.
+    """
+    settings = TrackSettings(channel_to_track=['GFP'])
+    assert 'postprocess' not in type(settings).model_fields
+    assert settings.to_payload_dict() == {'channel_to_track': ['GFP'], 'backend': 'trackastra'}
 
-    assert settings.postprocess.enabled is False
-    assert settings.postprocess.shape_similarity == 0.9
-    assert settings.postprocess.minimum_appearances == 5
 
-
-def test_tracking_postprocess_settings_are_validated_and_recorded() -> None:
-    settings = TrackSettings.model_validate({
-        "channel_to_track": ["GFP"],
-        "postprocess": {
-            "enabled": True,
-            "shape_similarity": 0.8,
-            "minimum_appearances": 3,
-            "extrapolate_start": False,
-            "extrapolate_end": True,
-        },
-    })
-
-    assert settings.postprocess.enabled is True
-    assert settings.to_payload_dict()["postprocess"] == {
-        "enabled": True,
-        "shape_similarity": 0.8,
-        "minimum_appearances": 3,
-        "extrapolate_start": False,
-        "extrapolate_end": True,
-    }
-
+def test_independent_repair_settings_are_validated_and_recorded() -> None:
+    """
+    Validate the original numerical controls in their own settings model.
+    """
+    settings = RepairTrackSettings(shape_similarity=0.8, minimum_appearances=3,
+                                    extrapolate_start=False, extrapolate_end=True)
+    assert settings.workers == 5
+    assert settings.model_dump() == {'shape_similarity': 0.8, 'minimum_appearances': 3,
+                                      'extrapolate_start': False, 'extrapolate_end': True}
     with pytest.raises(ValidationError):
-        TrackSettings.model_validate({
-            "channel_to_track": ["GFP"],
-            "postprocess": {"shape_similarity": 1.1},
-        })
+        RepairTrackSettings(shape_similarity=1.1)

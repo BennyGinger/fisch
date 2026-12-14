@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 from numpy.typing import NDArray
-from fisch.workflows.artifacts.paths import image_for, first_image
+from fisch.run_data.api import image_for, first_image
 from fisch.environment.constant import IMAGE_NAMES, ARRAY_NAME
 from scope_io import ScopeIO
 from fisch.interaction.planes import PlaneStore

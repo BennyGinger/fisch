@@ -4,7 +4,7 @@ import logging
 
 from stackalign import RegisterModel
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import RegisterChannelSettings
 from fisch.tasks.common.artifact_results import save_step_result
 from fisch.tasks.common.preparation import load_input_reader, resolve_step_run
@@ -101,4 +101,3 @@ def register_channel(settings: RegisterChannelSettings,
         logger.exception("%s failed for %s", step_profile.step_name, exp_state.experiment_id)
         raise StepExecutionError(f"Step {str(step_profile.step_name)!r} failed for "
                                 f"{exp_state.experiment_id}: {e}") from e
-    

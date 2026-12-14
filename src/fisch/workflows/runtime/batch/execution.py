@@ -8,10 +8,12 @@ from typing import Any, cast
 
 from progress_bar import pbar
 
-from fisch.workflows.experiments import ExperimentState, active_states
+from fisch.run_data.api import ExperimentState
+from fisch.input_selection import active_states
 from fisch.settings.models import SettingsModel
 from fisch.workflows.definitions.models import StepSpec, item_runner_for
 from fisch.workflows.runtime.batch.workers import execute_items
+from fisch.workflows.runtime.resources import ScientificWorkers, uses_scientific_workers
 from fisch.workflows.runtime.progress.reporting import WorkflowReporter
 
 
@@ -26,23 +28,28 @@ def execute_batch_step(spec: StepSpec[Any],
                         exp_states: list[ExperimentState],
                         reporter: WorkflowReporter | None = None,
                         terminal_progress: bool = True,
+                        scientific_workers: ScientificWorkers | None = None,
                         ) -> list[ExperimentState]:
     """
     Execute one configured step for every state in the current batch.
     """
+    if scientific_workers is None and uses_scientific_workers(spec):
+        with ScientificWorkers() as owned_workers:
+            return execute_batch_step(spec, settings, exp_states, reporter, terminal_progress, owned_workers)
     exp_states = active_states(exp_states)
     profile = spec.profile
     item_runner = item_runner_for(spec)
+    resource_execution = scientific_workers is not None and uses_scientific_workers(spec)
+    if resource_execution:
+        assert scientific_workers is not None
+        item_runner = partial(scientific_workers.run, item_runner)
     logger.debug("Executing %s with mode=%s workers=%s ordered=%s",
                 profile.step_name,
                 settings.execution,
                 settings.workers,
                 settings.ordered_execution,)
 
-    def worker(state: ExperimentState) -> list[ExperimentState]:
-        return item_runner(settings, state, profile)
-
-    batch_worker: Callable[[ExperimentState], WorkerResult] = worker
+    batch_worker: Callable[[ExperimentState], WorkerResult] = partial(item_runner, settings, profile=profile)
 
     if reporter is not None:
         for state in exp_states:
@@ -61,8 +68,9 @@ def execute_batch_step(spec: StepSpec[Any],
             enabled=terminal_progress,) as progress):
         for produced_states in execute_items(exp_states,
                                             batch_worker,
-                                            mode=settings.execution,
-                                            workers=settings.workers,
+                                            mode=('serial' if settings.execution == 'serial' else 'thread') if resource_execution else settings.execution,
+                                            workers=(min(settings.workers or spec.max_concurrency or 1, spec.max_concurrency or 1)
+                                                     if resource_execution else settings.workers),
                                             ordered=settings.ordered_execution,):
             if reporter is not None:
                 source, outputs, error = cast(ReportedResult, produced_states)

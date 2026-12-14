@@ -8,7 +8,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from fisch.environment import hidden, paths
+from fisch.environment import hidden
+from fisch.run_data import layout as paths
 
 
 def test_linux_never_inspects_or_changes_attributes(monkeypatch):

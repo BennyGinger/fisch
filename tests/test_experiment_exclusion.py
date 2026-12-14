@@ -12,21 +12,21 @@ import tifffile
 from scope_io import ScopeIO
 
 from fisch.environment import constant as cst
-from fisch.environment.paths import experiment_state_path
+from fisch.run_data.layout import experiment_state_path
 from fisch.settings.models import ConvertSettings, SettingsModel
 from fisch.tasks.analysis.aggregate import save_master_analysis_table
 from fisch.tasks.convert import convert
 from fisch.integrity.artifacts import outdated_master_tables
 from fisch.integrity.artifacts import inspect_run
 from fisch.integrity.structure import inspect_run_compatibility
-from fisch.workflows.planning import apply_decision
+from fisch.rebuild.api import (apply_decision)
 from fisch.workflows.definitions.models import StepProfile
 from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.experiments import ExperimentState, discover_saved_states, load_experiment_state, save_experiment_state
-from fisch.workflows.experiments.assembly import assemble_experiment_states
-from fisch.workflows.experiments.exclusion import active_raw_files, selected_experiments, set_excluded
-from fisch.workflows.experiments.serialization import deserialize_experiment_state, serialize_experiment_state
-from fisch.workflows.planning.rebuild import full_rebuild_scope
+from fisch.run_data.api import ExperimentState, discover_saved_states, load_experiment_state, save_experiment_state
+from fisch.workflows.planning.preparation import assemble_experiment_states
+from fisch.input_selection import active_raw_files, selected_experiments, set_excluded
+from fisch.run_data.api import deserialize_experiment_state, serialize_experiment_state
+from fisch.rebuild.api import (full_rebuild_scope)
 from fisch.workflows.runtime.batch import run_batch_workflow
 from fisch.workflows.runtime.interactive.execution import PhaseExecutor
 from fisch.workflows.runtime.interactive.interaction import PipelineInteraction
@@ -266,8 +266,8 @@ def test_disabled_analysis_is_preserved_until_explicit_rebuild(tmp_path: Path, m
     """
     from fisch.pipeline import start_pipeline
     from fisch.tasks.common.table_results import save_parquet
-    from fisch.workflows.artifacts.provenance import read_metadata
-    from fisch.workflows.planning.rebuild import plan_required_rebuild, rebuild_analysis_tables
+    from fisch.run_data.api import read_metadata
+    from fisch.rebuild.api import (plan_rebuild, rebuild_analysis_tables)
 
     def split(source: ScopeIO) -> list[ScopeIO]:
         """
@@ -301,9 +301,11 @@ def test_disabled_analysis_is_preserved_until_explicit_rebuild(tmp_path: Path, m
     report = inspect_run(tmp_path, {'convert': {'enabled': False}, 'distance_profile': {'enabled': False}})
     assert report.outdated_masters == (master,)
     assert not report.conflicts
-    assert plan_required_rebuild(tmp_path) is None
+    plan = plan_rebuild(tmp_path)
+    assert plan is not None and not plan.scope and plan.master_tables == (master,)
     if method == 'file_action':
-        rebuild_analysis_tables(tmp_path)
+        from fisch.rebuild.api import apply
+        apply(plan, lambda unused: pytest.fail('A master-only rebuild must not launch numerical processing.'))
     else:
         before = master.read_bytes()
         start_pipeline(settings,
@@ -321,7 +323,7 @@ def test_disabled_analysis_is_preserved_until_explicit_rebuild(tmp_path: Path, m
     missing = states[0].artifact(cst.ARTI_DIST_PROF)
     assert missing is not None
     missing.unlink()
-    assert plan_required_rebuild(tmp_path) is None
+    assert plan_rebuild(tmp_path) is None
     assert not inspect_run(tmp_path, {}).outdated_masters
     from fisch.integrity.completion import decide_run
     assert not decide_run(states[0], REGISTRY[cst.StepName.DISTANCE_PROFILE].profile, False).is_complete

@@ -10,7 +10,7 @@ import pytest
 
 from scope_io.metadata.models import ImageMetadata
 from fisch.environment.constant import StepName
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import ConvertSettings
 from fisch.tasks.convert import convert
 from fisch.workflows.definitions.registry import REGISTRY

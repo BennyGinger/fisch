@@ -7,7 +7,7 @@ import logging
 from queue import Queue
 from threading import Event
 from fisch.environment.constant import ARTI_IMG, StepName
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.runtime.errors import PipelineCancelled
 from fisch.workflows.runtime.interactive.execution import PhaseExecutor
 from fisch.workflows.runtime.interactive.interaction import PipelineInteraction

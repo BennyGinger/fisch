@@ -3,21 +3,86 @@
 | Package | Responsibility |
 | --- | --- |
 | `definitions/` | Step profiles/specifications, registry and configured input selection. |
-| `experiments/` | Acquisition grouping, run-root recognition, source discovery and state assembly/persistence. |
-| `metadata/` | Run/step metadata models and serialization values. |
-| `artifacts/` | Artifact paths/provenance and REF/ROI geometry dependencies. |
+| `fisch.run_data/` | Saved experiment state, provenance value types, persistence, artifact representation and storage layout. |
+| `fisch.input_selection/` | Raw source discovery, run-relative ignore rules and portable converted-experiment exclusion. |
 | `fisch.integrity/` | Read-only Structure, Inputs, Artifacts, Completion and Space checks, with run-wide and step-wise reports. |
-| `planning/` | All file/numerical plan construction, response settings, previews, processing budgets and maintenance orchestration. |
-| `fisch.file_management/` | Execute reviewed file transformations; own file-operation contracts, write safeguards, backups, restore and rollback. |
+| `planning/` | Pipeline preparation guards, compacted-series execution scopes and processing budgets. |
+| `fisch.file_management/` | Plan and apply reviewed file operations; own contracts, safeguards, backups, restore and rollback. |
 | `runtime/` | Batch, conveyor and interactive execution; run decisions, progress and errors. |
 
 `fisch.pipeline` coordinates these responsibilities. `planning/` and the other
-relative packages in this table are under `fisch.workflows`; `fisch.integrity`
-and `fisch.file_management`
+relative packages in this table are under `fisch.workflows`; `fisch.integrity`,
+`fisch.input_selection`, `fisch.run_data` and `fisch.file_management`
 are separate domains. Numerical implementations
 remain in `fisch.tasks` and their submodules; GUI dialogs remain in `fisch.gui`.
 The top-level `fisch` package contains the pipeline entry point and package files;
 supporting implementations live in the responsibility packages below it.
+
+## Input selection API
+
+`fisch.input_selection` is the public boundary shared by GUI, CLI and integrity.
+It replaces `workflows/experiments/discovery.py` and
+`workflows/experiments/exclusion.py`; experiment model/persistence belong to
+`fisch.run_data.api`.
+
+- `collect_supported_files(root)` finds supported raw inputs and applies ignore
+  rules before metadata reads. `include_ignored=True` is reserved for browser and
+  Reset inventories, not analysis input selection.
+- `load_ignored_paths(root)` returns absolute normalized literal paths loaded from
+  `.pipeline/ignore.txt`; `is_ignored(path, rules)` tests a loaded set.
+- `filter_ignored(root, paths, states=...)` applies the same rules to explicit
+  input lists. Pass already discovered states to avoid repeating state scans.
+- `set_ignored(root, paths, ignored)` updates run-relative rules atomically under
+  the writer guard. File/folder paths can be relative or absolute inside the run.
+  Restoring part of an ignored parent is unsupported; restore the parent instead.
+- `ensure_ignore_file(root)` initializes an empty list at explicit canonical
+  Save or pipeline start; all discovery/read APIs remain read-only.
+- `set_excluded`, `selected_experiments`, `active_states`, and `active_raw_files`
+  retain portable converted-experiment inclusion behavior. Saved-state discovery
+  always returns excluded experiments, and ignore rules never hide their origins.
+
+GUI selection coordinates both explicit write APIs, then rediscovers and inspects.
+CLI users edit the literal relative-path file manually and retry. There is no
+interactive prompt or gitignore pattern engine. Run-level ignore rules travel
+with the whole run; converted exclusion flags travel with each acquisition.
+Browser painting and selection use worker-prepared inventories rather than scans.
+Reset inventories ignored originals too and protects ignored presentation assets
+from generated-file deletion, even when their filenames resemble FIScH outputs.
+
+## Run-data API
+
+`fisch.run_data.api` is the public boundary for saved run/series representation:
+
+- `ExperimentState` and recorded `PipelineMetadata`, `RunMetadata`, `StepMetadata`
+  and `ChannelStepMeta` have the existing fields and persisted representation.
+- `discover_saved_states`, `load_experiment_state`, `save_experiment_state`,
+  `serialize_experiment_state` and `deserialize_experiment_state` own ordinary
+  state persistence. Discovery includes excluded series. Loading translates
+  supported historical representations in memory through `legacy.api` and
+  never rewrites them.
+- `resolve_run_root` / `is_run_root`, saved-image lookup (`image_for`,
+  `first_image`), `read_metadata` / `inspect_header`, portable revision references
+  and geometry identity expose shared data facts without processing them.
+- `analysis_membership` constructs one canonical membership representation from
+  contributors already selected by the operation. Input selection owns active
+  filtering; integrity/analysis callers supply the same active states as before.
+- `run_data.layout` is the public storage-layout contract: run/acquisition/state,
+  tuning/cache, report and backup paths, reserved directory constants and explicit
+  metadata-directory creation. Stored names/layouts and platform hiding behavior
+  are unchanged. Shared current names still live in `environment/naming.py`.
+
+The run-data API imports no workflows, numerical tasks, GUI, integrity, input
+selection, file management or rebuild operations. Its internal modules use direct
+sibling imports. Ordinary persistence belongs with its data model; recoverable
+transformation of existing results belongs to file management. There is no new
+manager class or persisted inventory format.
+
+Temporary `execution_scope` and `acquisition_directory` fields remain on the
+state during this refactor and remain absent from its serialized JSON. Workflow
+preparation assembles fresh/saved work. File management groups original
+acquisitions and publishes accepted geometry refreshes. Processing composes
+step-specific result provenance and prepares tuner fallbacks. Completion owns
+accepted-checkpoint evaluation. These operations are not exported by run data.
 
 ## Integrity API and execution planning
 
@@ -71,7 +136,7 @@ another scan, retrieve `run_report.steps[series_id][step]`; run-wide composition
 already shares the original findings internally. An unavailable artifact check
 retains its reason alongside the Completion result.
 
-`fisch.workflows.planning.inspect_preflight()` combines artifact inspection with
+`fisch.rebuild.api.inspect_preflight()` combines artifact inspection with
 `preview_rebuild()` for existing pipeline and maintenance reviews. Only its
 `PreflightReport` adds `rebuild_outputs`; `ArtifactReport` has no executable output
 plan. `apply_decision()` creates response settings, while workflow guards enforce
@@ -80,20 +145,22 @@ structure, inclusion and space constraints at their established operation points
 Data-only step contracts live in `workflows/definitions/contracts.py`.
 `definitions/registry.py` binds those same contracts to numerical runners.
 Importing the integrity API does not import numerical tasks or runner registration.
-Portable membership/condition rules and accepted checkpoint semantics are shared
-artifact support; registration preset resolution lives in `settings/registration.py`.
+Portable membership/condition rules live in run data; accepted checkpoint
+evaluation lives in integrity Completion; registration preset resolution lives in `settings/registration.py`.
 These are single implementations shared with processing and maintenance.
 
 ## Experiment and artifact inspection
 
-- `experiments/acquisitions.py`: group an original acquisition and its series.
-- `experiments/conversion.py`: read conversion coverage and imported channel
-  names by source index. GUI startup requires coverage of every active original's
-  expected series before opening processing directly.
-- `experiments/roots.py`: resolve the selected folder or its nearest established
-  parent run, otherwise accept the selection as a new run, including mixed fresh
-  and portable processed acquisitions. Shared by GUI and CLI. Descendant run
-  metadata does not determine the selected root or its processing settings.
+- `file_management/acquisitions.py`: group an original acquisition and its series.
+  Conversion calls this lightweight public operation; it preserves raw names and
+  the existing rollback behavior.
+- `workflows/planning/preparation.py`: assemble saved/fresh series according to
+  conversion and overwrite choices.
+- `integrity/inputs/requirements.py:needs_conversion`: report conversion coverage.
+  `channel_labels.imported_channel_names` reads the existing imported names by
+  source index. GUI startup uses those APIs without owning either rule.
+- `run_data/roots.py`: resolve the selected folder or its nearest established run,
+  preserving fresh/mixed portable selection behavior.
 
 - `integrity/structure/compatibility.py`: `inspect_run_compatibility()` inventories format/layout
   problems; `workflows.planning.require_current_run()` enforces the read-only boundary before migration.
@@ -103,22 +170,25 @@ These are single implementations shared with processing and maintenance.
   references and streams identity/tag columns from existing masters. It does not
   classify location differences as scientific provenance conflicts. Missing
   masters do not imply an update is needed.
-- `workflows/planning/decisions.py`: `apply_decision()` resolves explicit pre-run choices into
+- `rebuild/decisions.py`: `apply_decision()` resolves explicit pre-run choices into
   a settings copy without modifying artifacts.
-- `integrity/artifacts/impact.py`: shared dependency impact and source classification; execution settings remain in workflow planning.
-- `integrity/artifacts/models.py`: artifact records and inspection reports. Structure and Inputs own their report models; workflow planning owns the rebuild preview subtype.
+- `integrity/artifacts/impact.py`: shared dependency impact and source classification; rebuild response settings remain in the rebuild domain.
+- `integrity/artifacts/models.py`: artifact records and inspection reports. Structure and Inputs own their report models; the rebuild domain owns the rebuild preview subtype.
 - `integrity/space/check.py`: read-only storage reports and raw/final-array output estimates. Workflow planning enforces the result before writes.
 - `workflows/planning/space.py`: count pending enabled outputs before pipeline execution.
-- `artifacts/provenance.py`: metadata reading, compatibility, input references and
-  creation of output revision metadata. FIScH-specific logic stays out of scope_io.
-- `artifacts/paths.py`: locate current/compacted images and resolve viewer/tuner
-  inputs through the step contracts used by execution. Tuners prefer their planned
-  input, but may preview an available enabled upstream image (including converted
-  raw) when that input is absent. A callback retains a visible input warning.
-  Execution's `resolve_inputs()` remains strict; preview fallback does not change
-  pipeline processing or relink stale provenance.
-- `artifacts/branch_masks.py`: validate REF/ROI registration dependencies and
-  refresh accepted metadata without changing drawing pixels.
+- `run_data/artifacts.py`: read metadata, recognize compatible format provenance,
+  record producer versions and construct portable revision references.
+  `tasks/common/artifact_results.py:revision_payload` composes a producing step's
+  actual inputs/settings and publishes through the same shared data helpers.
+- `run_data/paths.py`: locate saved current/compacted images. Configured tuner
+  input/fallback preparation belongs to `tasks/common/preview.py`; execution's
+  `resolve_inputs()` remains strict. Preview fallback never relinks provenance.
+- `run_data/geometry.py`: independent-mask identities and recorded geometry.
+  `file_management/geometry.py` refreshes explicitly accepted metadata without
+  changing drawing pixels, preserving the existing geometry-mismatch safeguards.
+  This is a lightweight public operation module, available during task startup.
+- `integrity/completion/checkpoints.py`: one shared evaluator for accepted image
+  checkpoints, reused by execution, integrity and processing-budget calculations.
 
 Convert's Next action prepares acquisition-local label mappings through
 `channel_labels/conversion.py`, then reuses the existing label transaction and
@@ -168,17 +238,20 @@ space guard. Deleting retained history requires no extra data-copy budget.
 
 ## File management and maintenance planning
 
-Cross-domain callers use `fisch.file_management.api` for file operations and
-`fisch.workflows.planning.api` for maintenance plans and sequencing. GUI/CLI
-presentation remains outside both. File-only actions do not launch processing.
+Cross-domain callers use `fisch.file_management.api` for file plans and operations,
+and `fisch.rebuild.api` for reconstruction plans, pre-run choices and reviewed
+coordination. Historical
+adoption plans use `fisch.legacy.api.plan_migration`. GUI/CLI presentation remains
+outside these domains. File-only actions do not launch processing.
 
-| Planning (`workflows/planning/`) | Execution (`fisch/file_management/`) |
+| Owner | Responsibility |
 | --- | --- |
-| `api.py`: guarded plan entry points and reviewed processing invocation | `api.py`: execution operations, plan contracts and retained-history inventory |
-| `relocation.py`, `naming.py`: select moves, references and migration layout | `relocation.py`, `migration.py`, `naming.py`: execute moves, transform metadata/tables and retire old containers |
-| `compaction.py`: eligibility, exact kept/removed files, conflict review and optional rebuild sequence | `compaction.py`: recheck preview fingerprints/space, publish canonical files and roll back failures |
-| `reset.py`: validate originals, select removals and hold the lock across plan/apply | `reset.py`: execute those moves/removals and preserve partial-failure guidance |
-| `rebuild.py`: `ProcessingPlan`, numerical scope/settings, replacement selection, output/dependency verification, master rebuilding and upgrade sequence | `rebuild.py`: protected state/settings publication, pending-upgrade marker and superseded-file cleanup |
+| `file_management/api.py` | Public eligibility, plan and application operations for locations, compaction, reset and retained history. |
+| `file_management/relocation.py`, `naming.py` | Plan and apply moves/reference updates and reserved-name adoption; legacy supplies historical interpretation and accepted payload transformations. |
+| `file_management/compaction.py` | Select retained/removed files, coordinate conflict review and optional rebuild callback, confirm the plan, recheck fingerprints/space and publish with rollback. |
+| `file_management/reset.py` | Validate originals, plan removals and execute under the same writer lock with existing partial-failure guidance. |
+| `fisch/rebuild/` | Numerical reconstruction scope/settings, reviewed sequencing, output/dependency verification and master regeneration. File management provides the transactional publication/cleanup. |
+| `workflows/planning/` | Pipeline-specific guards, mixed-compacted execution scopes and processing storage budgets. |
 
 `file_management/models.py` owns `PortablePlan`, `CompactionPlan`,
 `CompactionSelection` and `ResetPlan`; they are executor input contracts shared
@@ -189,24 +262,33 @@ history from recursive copies. `transactions.py` remains the single rollback
 implementation.
 
 Rebuild orchestration supplies the files to keep and the settings to enable.
-`finalize_rebuild()` keeps its transaction open while the workflow verifies
+`finalize_rebuild()` keeps its transaction open while the rebuild manager verifies
 integrity, so a failed dependency check still restores the previous state,
 settings and superseded files. `protect_files()` likewise supports transactional
 master-table publication. Both are used inside the workflow's existing writer
 lock. Numerical tasks and table aggregation remain their existing implementations.
 
-`plan_required_rebuild()` combines full reconstruction for migrated/compacted
-series with downstream-only scopes for other stale series. Healthy experiments
-remain outside that scope. `compact_run()` coordinates review/rebuild/confirmation
-in workflow planning, then calls `apply_compaction()` with the accepted plan.
+`fisch.rebuild.api.inspect_rebuild()` composes existing artifact, completion and
+availability findings. `plan_rebuild()` accepts that report to avoid rediscovery,
+combines stale results with missing intermediates, expands prerequisites once and
+includes master-table work. Missing raw tracking does not invalidate a verified
+historical final. `apply(plan, run)` validates the reviewed plan, coordinates existing
+backed-up file operations and invokes the normal numerical pipeline through `run`.
+A master-only plan does not invoke numerical processing. `prepare_run()` coordinates
+legacy preparation for accepted pre-run reconstruction; inspection itself never
+moves files. Callers import the rebuild API directly; old workflow forwarding
+modules have been removed. Full reconstruction
+still applies to migrated/compacted series when required. `compact_run()` coordinates review/rebuild/confirmation
+in file management, then calls `apply_compaction()` with the accepted plan.
+The optional numerical rebuild is still supplied by the caller; no new numerical executor is introduced.
 
 `settings.loader.run_config()` is the single saved-settings/fallback loader shared
 by planning and presentation. Compatibility and free-space enforcement have a
 single implementation in `file_management/guards.py`. Its lightweight public
 guards are also re-exported through the existing workflow planning package:
 processing tasks must be able to import them while the numerical registry loads.
-The maintenance API lives in `workflows.planning.api` so these lightweight imports
-do not eagerly load rebuild orchestration. There are no adapters at the old
+File-action planning and execution share `file_management.api`; rebuild callers use
+`fisch.rebuild.api` directly. There are no adapters at the old
 `workflows/file_management/` path.
 
 ## Shared user interfaces
@@ -265,10 +347,10 @@ and can also be used independently:
 - `progress_bar` provides terminal progress and controlled log display.
 
 `fisch.pipeline` is the top-level processing entry point. Supporting workflow code
-is grouped into definitions, experiments, metadata, artifacts, planning
-and runtime execution, alongside the integrity and file-management domains. See the [workflow responsibility map](workflow_architecture.md)
+is grouped into definitions, pipeline preparation and runtime execution,
+alongside run data, integrity, input selection, legacy, rebuild and file management. See the [workflow responsibility map](workflow_architecture.md)
 for module locations; `fisch.file_management.api` executes file actions and
-`fisch.workflows.planning.api` constructs plans and coordinates maintenance.
+`fisch.rebuild.api` coordinates reviewed numerical reconstruction.
 
 
 ## Changing processing order
@@ -293,3 +375,72 @@ Older outputs without order history continue to use their existing input
 provenance checks; deleted intermediates in older compacted experiments cannot
 provide a complete historical order. Rebuild those experiments if changing their
 processing order.
+
+## Tracking, repair and resource ownership
+
+`track` produces artifact `tracking` (`proc_masks_track.tif`). Independent
+`repair_track` consumes only genuine raw tracking and produces `tracking_repaired`
+(`proc_track_repaired.tif`). `RepairTrackSettings` owns its scientific parameters;
+`TrackSettings` has no repair fields. Accepted edits use `tracking_edited` and do
+not replace the raw tracking entry. Analysis maps all tracked variants to the
+existing `tracking` object name to preserve table and motion semantics.
+
+`fisch.legacy.tracking` translates old settings before validation and classifies
+recorded historical computation. `legacy.artifacts` provides an effective state
+view; historical embedded events are not rewritten. File management owns the
+backed-up, transactional rename. The new Repair execution alone creates a new
+Repair timestamp, revision and raw dependency. Missing raw intermediates are
+attention findings, not format incompatibility. Unknown old repair provenance is
+not evidence of an unrepaired mask.
+
+`integrity.inputs.availability` checks required execution separately from artifact
+freshness, per experiment and selected channel. It permits saved results or valid
+planned producers, complete-result reuse and verified legacy final reuse. Its GUI
+consumer uses revision-keyed header facts, without reading pixel arrays. The CLI
+runs the same rules before execution. Compacted compatible analysis resolves its
+retained image/mask roles; processing and editing require an explicit rebuild.
+
+`workflows.runtime.resources` owns persistent spawned scientific processes and
+resource admission shared by batch, conveyor and interactive execution. Up to
+three Segmentation processes share exclusive GPU-family ownership with one
+Tracking process. CPU Repair runs independently, up to five workers, bounded by
+CPU allocation and a conservative mask-volume/RAM estimate. Interactive drawing
+joins bounded asynchronous computation futures rather than blocking on one
+experiment's Repair. Model processes are released when switching GPU families.
+Confirmed typed CUDA OOM is classified in the child before exception serialization;
+the parent drains outstanding work, preserves successes and retries unfinished
+Segmentation at 3→2→1. Reduced capacity lasts for the run. CPU memory errors,
+scientific failures and broken pools propagate without GPU downgrade guesses.
+
+`fisch.rebuild.api.plan_tracking_intermediates` reviews targeted raw-track
+reconstruction without forcing Repair or analysis. Execution relocates verified
+historical finals only for the reviewed experiments actually producing Tracking;
+an analysis-only plan leaves their roles untouched. Host-memory admission also
+bounds Segmentation workers using source volume and currently available RAM.
+This estimate reduces concurrency; it cannot guarantee a single task will fit.
+
+`workflows.planning.scope.scope_compacted_processing` binds temporary analysis-only
+execution scopes for compacted peers in mixed runs. Batch, conveyor, interactive
+execution and GUI preflight share this planning boundary. Global processing
+overwrite therefore affects editable experiments without altering compacted ones;
+required analysis roles remain strict and are never substituted silently.
+
+
+## Historical application data
+
+`fisch.legacy.api` owns recognition and read-only translation of supported FITS
+names, pre-4 checkpoints, old settings/state/channel fields, producer aliases and
+table metadata keys. Translations return copies. Settings loaders and GUI adapters
+share that API before validating current models. Historical roles are interpreted
+before integrity evaluates consistency and availability.
+
+`legacy.api.plan_migration()` reviews adoption using the shared relocation
+planner exposed by `file_management.api`, without importing workflow planning. `prepare_migration_state`, `migrate_payload` and `accepted_inputs` prepare
+accepted changes in memory; file management owns backup, publication and rollback.
+Rebuild coordinates numerical reconstruction when needed. Neither ordinary loading
+nor the legacy API writes to experiments. Cached header inspection belongs to `run_data/headers.py`, independent of
+historical compatibility.
+
+See [the consolidation record](../legacy_domain_consolidation_plan.md) for the API,
+removed import paths, coverage and validation. ScopeIO format readers, startup
+upgrades and disposable component caches retain their own compatibility rules.

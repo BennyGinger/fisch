@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.runtime.batch import run_batch_workflow
 from fisch.workflows.runtime.progress import RunProgress
 from fisch.workflows.runtime.progress.display import DisplayProgress
@@ -74,10 +74,10 @@ def test_workflow_display_matches_rich_counters_with_output_branches(monkeypatch
     registry = {}
     for name in ('convert', 'segment'):
         registry[name] = SimpleNamespace(
-            profile=SimpleNamespace(step_name=name), item_runner=runner,
+            profile=SimpleNamespace(step_name=name, output_artifact="image"), item_runner=runner,
             is_interactive=False, pool='cpu', max_concurrency=None,
             model_validate=lambda params: SimpleNamespace(
-                execution='serial', workers=1, ordered_execution=False))
+                execution='serial', workers=1, ordered_execution=False, overwrite=False))
     config = {name: {'enabled': True, 'params': {}} for name in registry}
     states = [ExperimentState.init(Path('/tmp'), Path('/tmp/display.nd2'))]
     if mode == 'batch':

@@ -1,4 +1,6 @@
 """Real-file migration and independent file-management actions."""
+from fisch.legacy import api as legacy
+from fisch.rebuild import api as rebuilding
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -10,11 +12,11 @@ from numpy.typing import NDArray
 from scope_io import ScopeIO
 from fisch.environment import constant as cst
 from fisch.gui.settings import SettingsAdapter
-from fisch.workflows.experiments import ExperimentState, discover_saved_states
-from fisch.workflows.experiments.serialization import serialize_experiment_state
-from fisch.workflows.planning.api import plan_migration
+from fisch.run_data.api import ExperimentState, discover_saved_states
+from fisch.run_data.api import serialize_experiment_state
+from fisch.legacy.api import plan_migration
 from fisch.file_management.api import migrate
-from fisch.workflows.artifacts.provenance import read_metadata, compatible
+from fisch.run_data.api import read_metadata, compatible
 
 
 def legacy_run(root: Path, *, masks: bool = False, frames: int = 1, channels: int = 1) -> tuple[SettingsAdapter, ExperimentState, NDArray[np.uint16]]:
@@ -68,10 +70,11 @@ def mock_rebuild_processing(monkeypatch: pytest.MonkeyPatch, adapter: SettingsAd
     from fisch.tasks.common.preparation import load_input_reader
     from fisch.tasks.common.artifact_results import save_step_result, complete_step_result
     from fisch.tasks.common.table_results import save_parquet
-    from fisch.workflows.artifacts.provenance import revision_payload
+    from fisch.tasks.common.artifact_results import revision_payload
 
     calls: list[str] = []
     adapter.set_segment_channels([{'channel': 'Red'}])
+    adapter.set_field_value(cst.StepName.SEGMENT, 'execution', 'thread')
 
     def array_step(settings: Any, state: ExperimentState, profile: StepProfile) -> list[ExperimentState]:
         """
@@ -146,6 +149,7 @@ def test_migrated_preprocess_can_build_segmentation_without_rebuilding(tmp_path,
     monkeypatch.setitem(REGISTRY, cst.StepName.SEGMENT, replace(REGISTRY[cst.StepName.SEGMENT], item_runner=segment))
     adapter.set_step_enabled(cst.StepName.SEGMENT, True)
     adapter.set_segment_channels([{'channel': 'Red'}])
+    adapter.set_field_value(cst.StepName.SEGMENT, 'execution', 'thread')
     start_pipeline(adapter.save_to_run_dir(), terminal_progress=False)
     current = discover_saved_states(tmp_path)[0]
     assert calls == [state.workdir]
@@ -158,7 +162,7 @@ def test_optional_full_rebuild_replaces_final_results_with_consistent_provenance
     """
     Rebuild registration, final arrays, masks and measurements instead of accepting old finals.
     """
-    from fisch.workflows.planning.api import plan_full_rebuild, update_downstream
+    from fisch.rebuild.api import (plan_full_rebuild, apply)
     from fisch.file_management.history import snapshots
     from fisch.integrity.artifacts import inspect_run
     from fisch.settings.loader import load_settings
@@ -175,7 +179,7 @@ def test_optional_full_rebuild_replaces_final_results_with_consistent_provenance
     assert plan is not None
     assert plan.scope[state.workdir] == ('convert', 'register_channel', 'register_time', 'bg_sub', 'segment', 'extract')
     assert 'can take a long time' in plan.describe() and 'backed up before' in plan.describe()
-    update_downstream(plan, lambda reviewed: start_pipeline(adapter.save_to_run_dir(), maintenance=reviewed, terminal_progress=False))
+    apply(plan, lambda reviewed: start_pipeline(adapter.save_to_run_dir(), maintenance=reviewed, terminal_progress=False))
     current = discover_saved_states(tmp_path)[0]
     assert current.migration_checkpoint is None
     assert calls == ['register_channel', 'register_time', 'bg_sub', 'segment', 'extract']
@@ -195,8 +199,8 @@ def test_optional_full_rebuild_replaces_final_results_with_consistent_provenance
 def test_downstream_update_preserves_upstream_and_other_series(tmp_path, monkeypatch):
     import importlib
     import shutil
-    from fisch.workflows.experiments import save_experiment_state
-    from fisch.workflows.planning.api import plan_downstream_update, update_downstream
+    from fisch.run_data.api import save_experiment_state
+    from fisch.rebuild.api import (plan_downstream_update, apply)
     from fisch.integrity.artifacts import inspect_run
     from fisch.pipeline import start_pipeline
     from scope_io.writers.metadata_update import rewrite_metadata
@@ -223,7 +227,7 @@ def test_downstream_update_preserves_upstream_and_other_series(tmp_path, monkeyp
     plan = plan_downstream_update(tmp_path)
     assert plan.scope == {state.workdir: ('bg_sub',)}
     monkeypatch.setattr(importlib.import_module('fisch.tasks.bg_sub'), 'bg_sub', lambda array, **kw: array.astype(np.float32) + .5)
-    update_downstream(plan, lambda plan: start_pipeline(adapter.save_to_run_dir(), maintenance=plan, terminal_progress=False))
+    apply(plan, lambda plan: start_pipeline(adapter.save_to_run_dir(), maintenance=plan, terminal_progress=False))
     assert raw.read_bytes() == raw_bytes
     assert all(path.read_bytes() == data for path, data in untouched.items())
     assert not inspect_run(tmp_path, adapter.as_mapping(), pre_run=False).conflicts
@@ -246,7 +250,7 @@ def test_migration_rollback_restores_original_files_and_layout(tmp_path, monkeyp
 
 
 def test_migrated_masks_notice_new_processing_inputs(tmp_path):
-    from fisch.workflows.experiments import save_experiment_state
+    from fisch.run_data.api import save_experiment_state
     from fisch.integrity.artifacts import inspect_run
     adapter, old, pixels = legacy_run(tmp_path, masks=True)
     state = migrate(plan_migration(tmp_path))[0]
@@ -264,7 +268,7 @@ def test_migrated_masks_notice_new_processing_inputs(tmp_path):
 
 
 def test_migrated_final_can_be_compacted_without_reprocessing(tmp_path):
-    from fisch.workflows.planning.compaction import compact_run
+    from fisch.file_management.compaction import compact_run
     adapter, old, pixels = legacy_run(tmp_path, masks=True)
     state = migrate(plan_migration(tmp_path))[0]
     stamp = read_metadata(state.artifact(cst.ARTI_IMG)).artifact.created_at
@@ -279,8 +283,8 @@ def test_migrated_final_can_be_compacted_without_reprocessing(tmp_path):
 def test_full_rebuild_merges_all_series_from_one_original(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import importlib
     from fisch.pipeline import start_pipeline
-    from fisch.workflows.experiments import save_experiment_state
-    from fisch.workflows.planning.api import plan_full_rebuild, update_downstream
+    from fisch.run_data.api import save_experiment_state
+    from fisch.rebuild.api import (plan_full_rebuild, apply)
     adapter, old, pixels = legacy_run(tmp_path)
     mock_rebuild_processing(monkeypatch, adapter)
     adapter.save_to_run_dir()
@@ -314,7 +318,7 @@ def test_full_rebuild_merges_all_series_from_one_original(tmp_path: Path, monkey
     plan = plan_full_rebuild(tmp_path)
     assert set(plan.scope) == {first.workdir, other}
     assert all(steps == ('convert', 'bg_sub') for steps in plan.scope.values())
-    update_downstream(plan, lambda plan: start_pipeline(adapter.save_to_run_dir(), maintenance=plan, terminal_progress=False))
+    apply(plan, lambda plan: start_pipeline(adapter.save_to_run_dir(), maintenance=plan, terminal_progress=False))
     assert raw.read_bytes() != before
     states = discover_saved_states(tmp_path)
     assert len(states) == 2
@@ -326,7 +330,7 @@ def test_full_rebuild_merges_all_series_from_one_original(tmp_path: Path, monkey
 def test_update_rebinds_saved_run_settings_after_move(tmp_path):
     import shutil
     import tomlkit
-    from fisch.workflows.planning.api import plan_update
+    from fisch.file_management.api import plan_update
     from fisch.file_management.api import update
     old_root = tmp_path / 'old'
     old_root.mkdir()
@@ -345,7 +349,7 @@ def test_update_rebinds_saved_run_settings_after_move(tmp_path):
 
 
 def test_full_rebuild_recreates_segmentation_and_tracking(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from fisch.workflows.planning.api import plan_full_rebuild, update_downstream
+    from fisch.rebuild.api import (plan_full_rebuild, apply)
     from fisch.workflows.definitions.registry import REGISTRY
     from fisch.integrity.artifacts import inspect_run
     from fisch.tasks.common.preparation import load_input_reader
@@ -355,7 +359,7 @@ def test_full_rebuild_recreates_segmentation_and_tracking(tmp_path: Path, monkey
     image = state.artifact(cst.ARTI_IMG)
     reader = ScopeIO.from_path(image)
     tracking = reader.save_array(np.ones_like(pixels),
-        metadata=read_metadata(image).with_artifact(artifact_type=cst.ARTI_TRACK),
+        metadata=read_metadata(image).with_artifact(artifact_type=cst.ARTI_TRACK).with_custom_metadata({"tracking_output_role": "raw"}),
         output_path=state.workdir / 'fits_track.tif')
     state = state.with_complete_step(step_name=cst.StepName.TRACK, artifact_kind=cst.ARTI_TRACK, artifact_path=tracking)
     (state.workdir / 'experiment_state.json').write_text(json.dumps(serialize_experiment_state(state)))
@@ -367,7 +371,7 @@ def test_full_rebuild_recreates_segmentation_and_tracking(tmp_path: Path, monkey
     adapter.save_to_run_dir()
     plan = plan_full_rebuild(tmp_path)
     assert plan.scope[state.workdir] == ('convert', 'bg_sub', 'segment', 'track')
-    update_downstream(plan, lambda plan: start_pipeline(adapter.save_to_run_dir(), maintenance=plan, terminal_progress=False))
+    apply(plan, lambda plan: start_pipeline(adapter.save_to_run_dir(), maintenance=plan, terminal_progress=False))
     current = discover_saved_states(tmp_path)[0]
     assert current.artifact(cst.ARTI_SEG).is_file()
     assert current.artifact(cst.ARTI_TRACK).read_bytes() != tracked_bytes
@@ -390,7 +394,7 @@ def test_migration_history_restores_original_layout_and_bytes(tmp_path: Path) ->
     import shutil
     from fisch.file_management.history import snapshots, restore_history
     from fisch.integrity.structure import inspect_run_compatibility
-    from fisch.workflows.experiments import discover_saved_states
+    from fisch.run_data.api import discover_saved_states
 
     _, old, _ = legacy_run(tmp_path, masks=True)
     sibling = old.workdir.with_name('image_s2')
@@ -501,7 +505,7 @@ def test_update_backup_is_not_discovered_as_active_experiment(tmp_path: Path) ->
     """
     Keep pre-update folders restorable without discovering their states as live work.
     """
-    from fisch.workflows.planning.api import plan_update
+    from fisch.file_management.api import plan_update
     from fisch.file_management.api import update
     from fisch.file_management.history import snapshots, restore_history
     _, _, _ = legacy_run(tmp_path, masks=True)
@@ -535,9 +539,9 @@ def test_pipeline_overwrite_retains_experiment_backup(tmp_path: Path, monkeypatc
     mock_rebuild_processing(monkeypatch, adapter)
     adapter.save_to_run_dir()
     state = migrate(plan_migration(tmp_path))[0]
-    from fisch.workflows.planning.api import plan_full_rebuild, update_downstream
+    from fisch.rebuild.api import (plan_full_rebuild, apply)
     plan = plan_full_rebuild(tmp_path)
-    update_downstream(plan, lambda reviewed: start_pipeline(adapter.save_to_run_dir(), maintenance=reviewed, terminal_progress=False))
+    apply(plan, lambda reviewed: start_pipeline(adapter.save_to_run_dir(), maintenance=reviewed, terminal_progress=False))
     state = discover_saved_states(tmp_path)[0]
     raw = state.artifact(cst.ARTI_IMG_RAW)
     assert raw is not None
@@ -576,7 +580,7 @@ def test_failed_full_rebuild_retains_a_restorable_original(tmp_path: Path, monke
     from typing import Any
     from fisch.workflows.definitions.models import StepProfile
     from fisch.workflows.definitions.registry import REGISTRY
-    from fisch.workflows.planning.api import plan_full_rebuild, update_downstream
+    from fisch.rebuild.api import (plan_full_rebuild, apply)
     from fisch.file_management.history import snapshots, restore_history
     from fisch.pipeline import start_pipeline
     adapter, _, _ = legacy_run(tmp_path, masks=True)
@@ -599,7 +603,7 @@ def test_failed_full_rebuild_retains_a_restorable_original(tmp_path: Path, monke
     plan = plan_full_rebuild(tmp_path)
     assert plan is not None
     with pytest.raises(RuntimeError, match='simulated background failure'):
-        update_downstream(plan, lambda reviewed: start_pipeline(adapter.save_to_run_dir(), maintenance=reviewed, terminal_progress=False))
+        apply(plan, lambda reviewed: start_pipeline(adapter.save_to_run_dir(), maintenance=reviewed, terminal_progress=False))
     assert attempts == ['bg_sub']
     backup = next(entry for entry in snapshots(tmp_path) if not entry.whole_run)
     assert (backup.directory / original.name).read_bytes() == before
@@ -618,9 +622,9 @@ def test_pre4_rebuild_does_not_replay_historical_manual_tracking(tmp_path: Path,
     Rebuild migrated numerical results without reviving the retired manual editing step.
     """
     from fisch.pipeline import start_pipeline
-    from fisch.workflows.planning import api as planning
+    from fisch.file_management import api as files
     from fisch.file_management import api
-    from fisch.workflows.planning.rebuild import execution_config
+    from fisch.rebuild.api import (execution_config)
 
     adapter, state, pixels = legacy_run(tmp_path, masks=True, frames=3)
     image = state.artifact(cst.ARTI_IMG)
@@ -637,10 +641,10 @@ def test_pre4_rebuild_does_not_replay_historical_manual_tracking(tmp_path: Path,
     adapter.set_field_value(cst.StepName.TRACK, 'channel_to_track', ['Red'])
     adapter.set_step_enabled(cst.StepName.EDIT_TRACK, edit_enabled is True)
     adapter.save_to_run_dir()
-    migration = planning.plan_migration(tmp_path)
+    migration = legacy.plan_migration(tmp_path)
     assert migration is not None
     api.migrate(migration)
-    plan = planning.plan_required_rebuild(tmp_path)
+    plan = rebuilding.plan_rebuild(tmp_path)
     assert plan is not None
     assert all(cst.StepName.EDIT_TRACK not in steps for steps in plan.scope.values())
     config = dict(adapter.as_mapping())
@@ -649,7 +653,7 @@ def test_pre4_rebuild_does_not_replay_historical_manual_tracking(tmp_path: Path,
     assert not execution_config(config, plan)[cst.StepName.EDIT_TRACK]['enabled']
     assert 'Manual tracking edits are retained in the backup' in plan.describe()
     assert str(cst.StepName.EDIT_TRACK) in plan.skipped_steps
-    planning.update_downstream(plan, lambda selected: start_pipeline(adapter.save_to_run_dir(),
+    rebuilding.apply(plan, lambda selected: start_pipeline(adapter.save_to_run_dir(),
                                                                maintenance=selected, terminal_progress=False))
     assert cst.StepName.TRACK in calls
     assert cst.StepName.EDIT_TRACK not in calls
@@ -661,7 +665,7 @@ def test_rebuild_blocks_unavailable_numerical_steps_before_changes(tmp_path: Pat
     Stop before an unavailable numerical producer instead of jumping over its dependencies.
     """
     from fisch.workflows.definitions.registry import REGISTRY
-    from fisch.workflows.planning.rebuild import full_rebuild_scope
+    from fisch.rebuild.api import (full_rebuild_scope)
 
     state = replace(ExperimentState.init(tmp_path / 'series', tmp_path / 'raw.tif', run_dir=tmp_path),
                     completed_steps=('convert', 'bg_sub', 'removed_step', 'edit_track'))

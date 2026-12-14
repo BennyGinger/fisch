@@ -2,10 +2,13 @@ import logging
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import partial
+from fisch.workflows.runtime.resources import ScientificWorkers, uses_scientific_workers
 
 from progress_bar.api import ProgressBar
 
-from fisch.workflows.experiments import ExperimentState, active_states
+from fisch.run_data.api import ExperimentState
+from fisch.input_selection import active_states
 from fisch.workflows.definitions.models import item_runner_for
 from fisch.workflows.runtime.progress.reporting import WorkflowReporter
 from fisch.workflows.runtime.progress.display import DisplayProgress
@@ -31,7 +34,8 @@ RunningTasks = dict[FutureResult, Task]
 def submit_ready_tasks(*, ready: deque[Task], running: RunningTasks,
                        max_running: int, executor: ThreadPoolExecutor,
                        runtime_steps: list[RuntimeStep],
-                       reporter: WorkflowReporter | None = None) -> None:
+                       reporter: WorkflowReporter | None = None,
+                       scientific_workers: ScientificWorkers | None = None) -> None:
     """
     Submit eligible queued tasks until the executor reaches its capacity.
     """
@@ -43,6 +47,8 @@ def submit_ready_tasks(*, ready: deque[Task], running: RunningTasks,
         runtime_step = runtime_steps[task.step_index]
         profile = runtime_step.spec.profile
         item_runner = item_runner_for(runtime_step.spec)
+        if scientific_workers is not None and uses_scientific_workers(runtime_step.spec):
+            item_runner = partial(scientific_workers.run, item_runner)
         logger.debug("Submitting %s for %s", profile.step_name, task.state.experiment_id)
         
         if reporter is not None:
@@ -80,7 +86,15 @@ def _within_step_cap(*,
     """
     Return whether another task may run under its step concurrency limit.
     """
-    cap = runtime_steps[task.step_index].spec.max_concurrency
+    spec = runtime_steps[task.step_index].spec
+    if spec.pool == 'gpu' and any(item.step_index != task.step_index for item in running.values()):
+        return False
+    cap = spec.max_concurrency
+    requested = getattr(runtime_steps[task.step_index].settings, 'workers', None)
+    if getattr(runtime_steps[task.step_index].settings, 'execution', None) == 'serial':
+        requested = 1
+    if requested is not None:
+        cap = min(cap, requested) if cap is not None else requested
     if cap is None:
         return True
     running_for_step = sum(running_task.step_index == task.step_index

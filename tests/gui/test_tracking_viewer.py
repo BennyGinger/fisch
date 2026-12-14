@@ -28,7 +28,7 @@ from fisch.gui.viewer.tracking import TrackingViewerSession, TrackingViewerWindo
 from fisch.gui.viewer.tracking.path_item import TrackPathsItem
 from fisch.tasks.segmentation.local_seg import SplitPredictor
 from fisch.workflows.runtime.interactive.messages import TrackEditRequest
-from fisch.workflows.metadata import PipelineMetadata
+from fisch.run_data.api import PipelineMetadata
 
 
 def _app() -> QApplication:

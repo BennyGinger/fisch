@@ -110,7 +110,7 @@ def historical_workflow_order(monkeypatch: pytest.MonkeyPatch) -> None:
     from fisch.environment.constant import StepName
 
     order = (StepName.CONVERT, StepName.REGISTER_CHANNEL, StepName.REGISTER_TIME,
-             StepName.BG_SUB, StepName.SEGMENT, StepName.TRACK, StepName.EDIT_TRACK,
+             StepName.BG_SUB, StepName.SEGMENT, StepName.TRACK, StepName.REPAIR_TRACK, StepName.EDIT_TRACK,
              StepName.DISTANCE_PROFILE, StepName.EXTRACT)
     for name in ("fisch.environment.constant", "fisch.pipeline",
                  "fisch.workflows.runtime.batch.api", "fisch.workflows.runtime.scheduler.planning"):

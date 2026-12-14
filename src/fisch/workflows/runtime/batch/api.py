@@ -6,7 +6,10 @@ from collections.abc import Mapping
 from typing import Any
 from fisch.environment.constant import WORKFLOW_ORDER
 from fisch.workflows.runtime.progress import RunProgress
-from fisch.workflows.experiments import ExperimentState, active_states
+from fisch.run_data.api import ExperimentState
+from fisch.input_selection import active_states
+from fisch.workflows.planning.scope import scope_compacted_processing
+from fisch.workflows.runtime.resources import ScientificWorkers
 from fisch.settings.loader import resolve_step_params
 from fisch.workflows.definitions.registry import REGISTRY
 from fisch.workflows.runtime.batch.execution import execute_batch_step
@@ -24,7 +27,7 @@ def run_batch_workflow(effective_cfg: Mapping[str, Any],
     """
     Run every enabled workflow step across the entire experiment batch.
     """
-    exp_states = active_states(exp_states)
+    exp_states = scope_compacted_processing(active_states(exp_states))
     steps = resolve_runtime_steps(effective_cfg, registry=REGISTRY, workflow_order=WORKFLOW_ORDER)
     resolved_steps = [(step.spec, step.settings) for step in steps]
     enabled_steps = [step.spec.profile.step_name for step in steps]
@@ -33,12 +36,14 @@ def run_batch_workflow(effective_cfg: Mapping[str, Any],
                 if run_progress is not None
                 else None)
 
-    for spec, settings in resolved_steps:
-        exp_states = execute_batch_step(spec=spec,
-                                        settings=settings,
-                                        exp_states=exp_states,
-                                        reporter=reporter,
-                                        terminal_progress=terminal_progress,
-                                        )
+    with ScientificWorkers() as scientific_workers:
+        for spec, settings in resolved_steps:
+            exp_states = execute_batch_step(spec=spec,
+                                            settings=settings,
+                                            exp_states=exp_states,
+                                            reporter=reporter,
+                                            terminal_progress=terminal_progress,
+                                            scientific_workers=scientific_workers,
+                                            )
 
     return exp_states

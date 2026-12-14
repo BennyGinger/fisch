@@ -151,7 +151,7 @@ def test_quantification_without_processing_warns_and_blocks(window: FischMainWin
         window._editors[step].enable_group.setChecked(False)
     toggle = window._editors[StepName.EXTRACT].enable_group
     toggle.setChecked(True)
-    message = "Quantification requires Segmentation or Tracking to be included in the workflow."
+    message = "Quantification requires Segmentation, Tracking or Repair tracks to be included in the workflow."
     assert window.console.toPlainText().count(message) == 1
     assert "⚠ WARNING | " + message in window.console.toPlainText()
     assert toggle.title() == "Include in workflow"
@@ -169,12 +169,12 @@ def test_reviewed_rebuild_validates_its_effective_included_steps(window: FischMa
     """
     Use the reviewed scope when it includes a required producer absent from the GUI draft.
     """
-    from fisch.workflows.planning.rebuild import ProcessingPlan
+    from fisch.rebuild.api import (RebuildPlan)
 
     for step in (StepName.SEGMENT, StepName.TRACK):
         window._editors[step].enable_group.setChecked(False)
     window._editors[StepName.EXTRACT].enable_group.setChecked(True)
-    window._maintenance_plan = ProcessingPlan(tmp_path, "update",
+    window._maintenance_plan = RebuildPlan(tmp_path, "update",
                                               {tmp_path: (str(StepName.SEGMENT), str(StepName.EXTRACT))}, ())
     assert StepName.EXTRACT not in window._enabled_step_input_problems()
 
@@ -474,7 +474,7 @@ def isolate_settings_navigation_inventory(monkeypatch: pytest.MonkeyPatch) -> No
     Isolate navigation/settings tests from metadata checks on empty image fixtures.
     """
     from fisch.integrity.structure import RunCompatibility
-    from fisch.workflows.experiments import discover_saved_states
+    from fisch.run_data.api import discover_saved_states
     monkeypatch.setattr('fisch.gui.main_window.window.inspect_run_compatibility',
         lambda root: RunCompatibility(Path(root).resolve(), tuple(discover_saved_states(Path(root))), (),
                                       tuple(path for name in (cst.ARRAY_RAW, cst.ARRAY_NAME) for path in Path(root).rglob(name)), ()))

@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Mapping
 from fisch.environment import constant as cst
 from fisch.environment.constant import StepName
-from fisch.settings.models import BGSubSettings, ConvertSettings, RegisterChannelSettings, RegisterTimeSettings, SegmentSettings, TrackSettings, EditTrackSettings, ExtractSettings, DistanceProfileSettings, SettingsModel
+from fisch.settings.models import BGSubSettings, ConvertSettings, RegisterChannelSettings, RegisterTimeSettings, SegmentSettings, TrackSettings, RepairTrackSettings, EditTrackSettings, ExtractSettings, DistanceProfileSettings, SettingsModel
 from .models import StepProfile
 
 
@@ -85,12 +85,20 @@ def step_definitions() -> dict[str, StepDefinition]:
                                 ),
             settings_model=TrackSettings,
         ),
+        StepName.REPAIR_TRACK: StepDefinition(
+            profile=StepProfile(step_name=StepName.REPAIR_TRACK,
+                                distribution=cst.DIST_PIPELINE,
+                                input_artifact=cst.ARTI_TRACK,
+                                output_artifact=cst.ARTI_TRACK_REPAIRED,
+                                output_name=cst.MASK_TRACK_REPAIRED),
+            settings_model=RepairTrackSettings,
+        ),
         StepName.EDIT_TRACK: StepDefinition(
             profile=StepProfile(step_name=StepName.EDIT_TRACK,
                                 distribution=cst.DIST_PIPELINE,
                                 input_artifact=cst.ARTI_TRACK,
                                 additional_artifacts=(cst.ARTI_IMG,),
-                                output_artifact=cst.ARTI_TRACK,
+                                output_artifact=cst.ARTI_TRACK_EDITED,
                                 output_name=cst.MASK_TRACK_EDITED,
                                 ),
             settings_model=EditTrackSettings,

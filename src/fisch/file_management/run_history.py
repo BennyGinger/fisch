@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from fisch.legacy import api as legacy
 from collections.abc import Iterable
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 import shutil
 
-from fisch.environment.paths import BACKUP_DIR_NAME, RUN_METADATA_DIR_NAME, backups_dir
+from fisch.run_data.layout import BACKUP_DIR_NAME, RUN_METADATA_DIR_NAME, backups_dir
 from fisch.environment import naming
 from fisch.file_management.transactions import FileUpdate
 from fisch.integrity.space import file_bytes
@@ -48,7 +49,7 @@ def stage_run_snapshot(root: Path, transaction: FileUpdate, *, reason: str) -> P
         """
         Exclude root history and transaction storage to prevent recursive copies.
         """
-        if Path(directory) in (root / RUN_METADATA_DIR_NAME, root / naming.LEGACY_RUN_METADATA):
+        if Path(directory) in (root / RUN_METADATA_DIR_NAME, root / legacy.LEGACY_RUN_METADATA):
             return {name for name in names if name in {BACKUP_DIR_NAME, 'legacy', 'run_write.lock'} or name.startswith('file_update_')}
         return set()
 

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.runtime.scheduler import (
     resolve_runtime_steps,
     run_workflow_scheduler,

@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from fisch.environment.constant import StepName
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import SegmentChannelSettings, SegmentSettings
 from fisch.tasks.segmentation.segment import segment
 from fisch.workflows.definitions.registry import REGISTRY
@@ -227,7 +227,7 @@ def test_segment_failure_does_not_save_partial_output(monkeypatch, tmp_path: Pat
 @pytest.fixture(autouse=True)
 def isolate_revision_payload_for_fake_readers(monkeypatch):
     from scope_io.metadata.models import ImageMetadata
-    from fisch.workflows.artifacts.provenance import revision_payload
+    from fisch.tasks.common.artifact_results import revision_payload
     def payload(reader, state, profile, *, export_channels):
         if hasattr(reader, 'build_payload'):
             return revision_payload(reader, state, profile, export_channels=export_channels)

@@ -1,11 +1,12 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Literal, TypeVar
 
 import numpy as np
 from numpy.typing import NDArray
 from scope_io.readers._types import Zproj
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
+from fisch.legacy.api import translate_registration_params
 from fisch.environment.constant import ExecMode, TimeRegiContext, ChannelRegiContext, STATISTIC_MAP, SUPPORTED_STATISTICS
 
 
@@ -109,9 +110,16 @@ class RegisterSettings(SettingsModel):
 
     This model is intended to be subclassed rather than used directly.
     """
-    algorithm: Literal["scikit", "pystackreg", "cv2"] | None = Field(
-        default=None, validation_alias=AliasChoices("algorithm", "backend"))
+    algorithm: Literal["scikit", "pystackreg", "cv2"] | None = None
     method: Literal["translation", "rigid_body", "affine"] | None = None
+
+    @model_validator(mode='before')
+    @classmethod
+    def translate_historical_fields(cls, value: Any) -> Any:
+        """
+        Validate current registration fields after read-only legacy translation.
+        """
+        return translate_registration_params(dict(value)) if isinstance(value, Mapping) else value
 
     @field_validator('fit_channel', 'reference_channel', mode='before', check_fields=False)
     @classmethod
@@ -379,14 +387,16 @@ class SegmentSettings(SettingsModel):
 
     Inherited attributes:
         overwrite: Recompute segmentation even when its output already exists.
-        execution: Experiment-level execution mode. Defaults to ``"thread"``.
-        workers: Maximum experiment-level workers. ``None`` uses the executor
-            default.
+        execution: Persistent scientific process execution by default; serial uses one worker.
+        workers: Maximum experiment-level workers, defaulting to three; resource
+            admission can lower this limit.
         ordered_execution: Preserve input experiment order when collecting
             parallel results. Defaults to ``False``.
     """
     model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
 
+    execution: ExecMode = Field(default="process", exclude=True)
+    workers: int | None = Field(default=3, ge=1, exclude=True)
     channels: list[SegmentChannelSettings] = Field(default_factory=list, exclude=True)
 
     @model_validator(mode="after")
@@ -414,15 +424,19 @@ class SegmentSettings(SettingsModel):
 
 ############# Tracking settings ############
 
-class TrackPostprocessSettings(BaseModel):
+class RepairTrackSettings(SettingsModel):
     """
-    Settings for optional static-cell mask post-processing.
+    Repair stationary-cell tracks using IoU identity reconnection and consistent masks.
+
+    Requires unrepaired tracking masks; this step cannot infer identities from
+    independent segmentation labels. Leave disabled for migrating cells.
 
     Shape consistency controls observed-mask Dice similarity and the equivalent
     IoU for identity matching and collision-clipped reconstruction, with a 0.5
     minimum IoU. Doubtful observations are cleared before interpolation.
     """
-    enabled: bool = False
+    execution: ExecMode = Field(default="process", exclude=True)
+    workers: int | None = Field(default=5, ge=1, exclude=True)
     shape_similarity: float = Field(default=0.9, ge=0, le=1)
     minimum_appearances: int = Field(default=5, ge=1)
     extrapolate_start: bool = True
@@ -436,7 +450,6 @@ class TrackSettings(SettingsModel):
     Attributes:
         channel_to_track: Segmentation channel labels to track.
         backend: Tracking backend name.
-        postprocess: Optional cleanup and interpolation for static-cell tracks.
         trackastra: Configuration passed to the Trackastra backend.
 
     Inherited attributes:
@@ -449,7 +462,6 @@ class TrackSettings(SettingsModel):
     """
     channel_to_track: Sequence[str] = Field(exclude=True)
     backend: str = "trackastra"
-    postprocess: TrackPostprocessSettings = Field(default_factory=TrackPostprocessSettings)
 
     execution: ExecMode = Field(default="serial", exclude=True)
     workers: int | None = Field(default=1, ge=1, exclude=True)
@@ -464,7 +476,6 @@ class TrackSettings(SettingsModel):
         """
         payload = {"channel_to_track": list(self.channel_to_track),
                     "backend": self.backend,
-                    "postprocess": self.postprocess.model_dump(),
                     **getattr(self, self.backend, {}),}
         return payload
 

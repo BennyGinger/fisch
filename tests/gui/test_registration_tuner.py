@@ -7,7 +7,7 @@ import pytest
 import tifffile
 from scope_io import ScopeIO
 from fisch.environment import constant as cst
-from fisch.workflows.experiments import ExperimentState, save_experiment_state
+from fisch.run_data.api import ExperimentState, save_experiment_state
 from PySide6.QtTest import QTest
 from PySide6.QtCore import QEvent, QPoint, QPointF, QTimer, Qt
 from PySide6.QtGui import QMouseEvent

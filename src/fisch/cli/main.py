@@ -109,7 +109,7 @@ def manage_command(run_dir: Path = typer.Argument(..., help='Run or processed ac
     """
     from fisch.gui.theme import apply_dark_theme, get_application
     from fisch.gui.file_management.manager import manage_files
-    from fisch.workflows.experiments.roots import resolve_run_root
+    from fisch.run_data.api import resolve_run_root
     application = get_application()
     apply_dark_theme(application)
     selected = run_dir.expanduser().resolve()

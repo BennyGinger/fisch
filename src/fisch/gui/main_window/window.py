@@ -9,7 +9,7 @@ from fisch.integrity.inputs import RawInputReport
 from fisch.integrity.artifacts import ArtifactReport
 from fisch.integrity.inputs import channel_label_warnings, inspect_raw_inputs
 from fisch.integrity.inputs import frame_count_summary, step_input_problems, workflow_step_problems
-from fisch.workflows.planning.api import ProcessingPlan
+from fisch.rebuild.api import RebuildPlan
 from fisch.workflows.runtime.interactive.messages import MaskCollectionRequest, TrackEditRequest, TrackEditOutcome
 import logging
 import psutil
@@ -17,13 +17,12 @@ from copy import deepcopy
 from collections.abc import Mapping
 from typing import Any
 from pathlib import Path
-from fisch.environment.paths import is_internal_path, reports_dir
+from fisch.run_data.layout import is_internal_path, reports_dir
 from PySide6.QtCore import QEventLoop, QMimeData, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QCloseEvent, QDragEnterEvent, QDragMoveEvent, QDropEvent, QShowEvent, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy, QSplitter, QStackedWidget, QTabWidget, QVBoxLayout, QWidget
 from fisch.environment import constant as cst
-from fisch.workflows.metadata._values import distribution_version
-from fisch.workflows.artifacts.paths import first_image
+from fisch.run_data.api import distribution_version, first_image, resolve_run_root
 from fisch.workflows.runtime.progress import RunProgress, StageStatus, WorkflowStage
 from fisch.gui.settings import STEP_LAYOUTS, RuntimeSettingsEditor, SettingsAdapter, StepSettingsEditor
 from fisch.gui.settings.editor import WORKFLOW_INCLUSION_TOOLTIP
@@ -32,7 +31,7 @@ from fisch.gui.run_result.dialog import show_run_result
 from fisch.gui.file_management.manager import manage_files
 from fisch.gui.file_management.guidance import FileGuidance, file_guidance
 from fisch.gui.file_management.tasks import run_file_task
-from fisch.workflows.planning.api import reset_run
+from fisch.file_management.api import reset_run
 from fisch.workflows.runtime.progress.outcome import RunResult, summarize_run
 from fisch.integrity.space import file_bytes
 from fisch.gui.main_window.run_browser import COMPATIBLE_COLOR, OUTDATED_COLOR, RunDirectoryBrowser
@@ -47,9 +46,8 @@ from fisch.settings.models import BGSubSettings, RegisterChannelSettings, Regist
 from fisch.settings.registration import resolve_registration_plan
 from fisch.settings.loader import run_settings_path, write_settings
 import tomlkit
-from fisch.workflows.experiments.roots import resolve_run_root
-from fisch.workflows.experiments import collect_supported_files
-from fisch.workflows.experiments.exclusion import active_raw_files, set_excluded
+from fisch.input_selection import (active_raw_files, collect_supported_files, load_ignored_paths,
+                                   selected_experiments, set_excluded, set_ignored)
 from fisch.gui.artifact_decisions import choose_artifacts
 from fisch.integrity.structure import inspect_run_compatibility
 from scope_io import ScopeIO
@@ -61,17 +59,18 @@ from fisch.workflows.runtime.errors import PipelineCancelled
 from fisch.channel_labels import rename_settings_document
 from fisch.channel_labels import apply_labels, files_to_update
 from fisch.channel_labels.conversion import prepare_conversion_labels
-from fisch.workflows.experiments.conversion import imported_channel_names, needs_conversion
-from fisch.workflows.planning.api import execution_config
+from fisch.channel_labels import imported_channel_names
+from fisch.integrity.inputs import needs_conversion
+from fisch.rebuild.api import execution_config
 from fisch.workflows.runtime.scheduler.planning import resolve_runtime_steps
-from fisch.workflows.planning import inspect_preflight as inspect_run
+from fisch.rebuild.api import inspect_preflight as inspect_run
 from fisch.integrity.structure import LocationReport, inspect_locations
 
 
 _PHASE_STEPS = (
     ("Convert", (cst.StepName.CONVERT,)),
     ("Preprocess", (cst.StepName.BG_SUB, cst.StepName.REGISTER_CHANNEL, cst.StepName.REGISTER_TIME)),
-    ("Process", (cst.StepName.SEGMENT, cst.StepName.TRACK)),
+    ("Process", (cst.StepName.SEGMENT, cst.StepName.TRACK, cst.StepName.REPAIR_TRACK)),
     ("Analysis", (cst.StepName.EXTRACT, cst.StepName.DISTANCE_PROFILE)),
 )
 _STEP_PHASE = {step: phase_index
@@ -114,7 +113,7 @@ class FischMainWindow(QMainWindow):
         self._imported_channel_names: dict[int, tuple[str, ...]] = {}
         self._conversion_relabel_count = 0
         self._upgrading = False
-        self._maintenance_plan: ProcessingPlan | None = None
+        self._maintenance_plan: RebuildPlan | None = None
         self._run_error = ""
         self._run_cancelled = False
         self._run_size_bytes = 0
@@ -296,7 +295,8 @@ class FischMainWindow(QMainWindow):
         self.file_frames_label = QLabel()
         _set_metadata_label(self.file_frames_label, 'Frames', '—')
         self.file_frames_label.setToolTip(
-            "Frames per input experiment across the run. Mixed lengths show ≥ followed by the minimum. "
+            "Frames per active input experiment across the run; ignored and excluded inputs are omitted. "
+            "Mixed lengths show ≥ followed by the minimum. "
             "Counts come from acquisition headers without reading image pixels.")
         metadata_row.addWidget(self.file_frames_label, 1, Qt.AlignmentFlag.AlignTop)
         self.file_size_label = QLabel()
@@ -457,6 +457,7 @@ class FischMainWindow(QMainWindow):
             cst.StepName.BG_SUB: "settings/background_subtraction.md",
             cst.StepName.SEGMENT: "settings/segmentation.md",
             cst.StepName.TRACK: "settings/tracking.md",
+            cst.StepName.REPAIR_TRACK: "settings/tracking.md",
             cst.StepName.EXTRACT: "settings/quantification.md",
             cst.StepName.DISTANCE_PROFILE: "settings/distance_profiles.md",
         }
@@ -584,6 +585,19 @@ class FischMainWindow(QMainWindow):
         """
         Propagate export and segmentation selections through dependent GUI controls.
         """
+        from fisch.run_data.api import inspect_header
+        saved_channels: set[str] = set()
+        if self._run_status is not None and not self._run_status.outdated:
+            for state in self._run_status.states:
+                if state.excluded:
+                    continue
+                for kind in (cst.ARTI_SEG, cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED):
+                    path = state.artifact(kind)
+                    if path is not None and path.is_file():
+                        saved_channels.update(inspect_header(path)[1])
+        tracking_editor = self._editors.get(cst.StepName.TRACK)
+        if tracking_editor is not None:
+            tracking_editor.set_tracking_source_channels(tuple(sorted(saved_channels)))
         for editor in self._editors.values():
             editor.refresh_channel_choices()
         self._update_run_button_text()
@@ -1402,10 +1416,14 @@ class FischMainWindow(QMainWindow):
         """
         Launch pipeline.
         """
+        if (self._maintenance_plan is not None
+                and any(cst.StepName.EDIT_TRACK in steps for steps in self._maintenance_plan.scope.values())):
+            self._report_validation_errors(['Edit tracking is temporarily unavailable inside the pipeline. Use the Edit Track button instead.'])
+            return
         root = Path(self.adapter.run_dir).expanduser() if self.adapter.run_dir else None
         states = self._run_status.states if self._run_status is not None else ()
         if root is not None and root.is_dir():
-            run_file_task(lambda: inspect_raw_inputs(root, active_raw_files(collect_supported_files(root), states)), self,
+            run_file_task(lambda: inspect_raw_inputs(root, active_raw_files(collect_supported_files(root, states=states), states), states=states), self,
                           title='Processing', message='Checking input channels and frames before starting…',
                           apply_result=self._apply_raw_input_report)
         else:
@@ -1493,9 +1511,10 @@ class FischMainWindow(QMainWindow):
             return RunInspection()
         status = inspect_run_compatibility(root)
         size = file_bytes(root.rglob('*'))
+        raw_files = collect_supported_files(root, include_ignored=True)
+        raw = inspect_raw_inputs(root, active_raw_files(raw_files, status.states), states=status.states)
         artifacts = inspect_run(root, config, pre_run=False) if not status.outdated else None
         locations = inspect_locations(root, status.states) if not status.outdated else LocationReport()
-        raw = inspect_raw_inputs(root, active_raw_files(collect_supported_files(root), status.states))
         images: dict[Path, Path] = {}
         for path in status.files:
             if path.name in cst.IMAGE_NAMES and (path.parent not in images or path.name == cst.ARRAY_RAW):
@@ -1507,7 +1526,8 @@ class FischMainWindow(QMainWindow):
             except Exception:
                 continue
         names = imported_channel_names(status.states) if needs_conversion(raw, status.states) else {}
-        return RunInspection(status, artifacts, locations, size, raw, channels, names)
+        return RunInspection(status, artifacts, locations, size, raw, channels, names,
+                             tuple(raw_files), load_ignored_paths(root))
 
     def _refresh_run_inventory(self, *, show_progress: bool = False) -> None:
         """
@@ -1544,37 +1564,49 @@ class FischMainWindow(QMainWindow):
         if self._artifact_report is not None:
             outdated_files.update(record.path for record in self._artifact_report.conflicts)
             outdated_files.update(self._artifact_report.outdated_masters)
+        self.run_browser.set_input_selection(inspection.raw_files, inspection.ignored_paths)
         self.run_browser.set_experiment_status(self._run_status, conflicts, outdated_files)
         self._selection_status_changed(self.run_browser.selected_path)
         self._refresh_tracking_viewer_button()
 
     @Slot(object, bool)
-    def _change_exclusion(self, folders: list[Path], excluded: bool, *, others: bool = False) -> None:
+    def _change_exclusion(self, paths: list[Path], excluded: bool, *, others: bool = False) -> None:
         """
-        Save the selected series' inclusion and refresh shared checker results.
+        Persist raw-input rules and converted exclusion, then inspect the run.
         """
         if self._running or not self.adapter.run_dir:
             return
         try:
-            set_excluded(Path(self.adapter.run_dir), folders, excluded, others=others)
+            root = Path(self.adapter.run_dir)
+            states = self._run_status.states if self._run_status is not None else ()
+            selected = selected_experiments(states, paths)
+            targets = ([state for state in states if 'convert' in state.completed_steps and state not in selected]
+                       if others else selected)
+            ignored = self.run_browser.ignore_targets(paths, others=others)
+            # Validate both kinds before making either persistent change.
+            if any(state.migration_checkpoint is not None for state in targets):
+                raise ValueError('Fully rebuild migrated experiments before changing their inclusion.')
+            set_ignored(root, ignored, excluded)
+            if targets:
+                set_excluded(root, [state.workdir for state in targets], excluded)
         except (OSError, RuntimeError, ValueError) as error:
             self._report_validation_errors([str(error)])
-        self._refresh_run_inventory()
+        self._refresh_run_inventory(show_progress=True)
         self._refresh_phase_access()
 
     @Slot(object, bool)
-    def _exclude_other_experiments(self, folders: list[Path], excluded: bool) -> None:
+    def _exclude_other_experiments(self, paths: list[Path], excluded: bool) -> None:
         """
-        Persist the requested inclusion of experiments outside the selection.
+        Persist the requested inclusion of inputs outside the selection.
         """
-        self._change_exclusion(folders, excluded, others=True)
+        self._change_exclusion(paths, excluded, others=True)
 
     def _refresh_raw_inputs(self, root: Path | None) -> None:
         """
         Reuse shared raw-input checks for channel hints and blocking run problems.
         """
         states = self._run_status.states if self._run_status is not None else ()
-        report = (inspect_raw_inputs(root, active_raw_files(collect_supported_files(root), states))
+        report = (inspect_raw_inputs(root, active_raw_files(collect_supported_files(root, states=states), states), states=states)
                   if root is not None and root.is_dir() else None)
         self._apply_raw_input_report(report)
 
@@ -1604,7 +1636,12 @@ class FischMainWindow(QMainWindow):
         workflow = self.adapter.as_mapping() if config is None else config
         selected = workflow.get(cst.StepName.CONVERT, {}).get("params", {}).get("export_channels", "all")
         exported = None if selected == "all" else len(self.adapter.exported_channel_labels())
-        return {**step_input_problems(self._raw_input_report, exported),
+        from fisch.integrity.inputs.availability import availability_problems
+        from fisch.workflows.planning.scope import scope_compacted_processing
+        availability = (availability_problems(scope_compacted_processing(self._run_status.states), workflow)
+                        if self._run_status is not None else {})
+        return {**{cst.StepName(step): message for step, message in availability.items()},
+                **step_input_problems(self._raw_input_report, exported),
                 **workflow_step_problems(workflow),
                 cst.StepName.EDIT_TRACK: "Edit tracking is temporarily unavailable inside the pipeline. Use the Edit Track button instead."}
 
@@ -1622,12 +1659,21 @@ class FischMainWindow(QMainWindow):
         Warn once per activation and prevent enabling one-channel registration.
         """
         problems = self._step_input_problems()
-        editor = self._editors.get(cst.StepName.REGISTER_CHANNEL)
-        if editor is not None:
-            group = editor.enable_group
-            problem = problems.get(cst.StepName.REGISTER_CHANNEL, "")
-            group.setEnabled(not problem or group.isChecked())
-            group.setToolTip((problem + "\n\n" if problem else "") + WORKFLOW_INCLUSION_TOOLTIP)
+        for step in (cst.StepName.REGISTER_CHANNEL, cst.StepName.TRACK, cst.StepName.REPAIR_TRACK):
+            editor = self._editors.get(step)
+            if editor is not None:
+                group = editor.enable_group
+                problem = problems.get(step, "")
+                if (not group.isChecked() and step in (cst.StepName.TRACK, cst.StepName.REPAIR_TRACK)
+                        and self._run_status is not None):
+                    from copy import deepcopy
+                    from fisch.integrity.inputs.availability import availability_problems
+                    candidate = deepcopy(dict(self.adapter.as_mapping()))
+                    candidate.setdefault(step, {})['enabled'] = True
+                    from fisch.workflows.planning.scope import scope_compacted_processing
+                    problem = availability_problems(scope_compacted_processing(self._run_status.states), candidate).get(step, problem)
+                group.setEnabled(not problem or group.isChecked())
+                group.setToolTip((problem + "\n\n" if problem else "") + WORKFLOW_INCLUSION_TOOLTIP)
         read_only = self._run_status is not None and self._run_status.outdated and not self._upgrading
         for step, button in self._registration_tune_buttons.items():
             button.setEnabled(self._prepared_available and not self._running and not read_only and step not in problems)
@@ -1673,7 +1719,7 @@ class FischMainWindow(QMainWindow):
     @Slot(object)
     def _selection_status_changed(self, selected: Path | None = None) -> None:
         """
-        Selection status changed.
+        Show run-wide channel metadata for active inputs independently of browser selection.
         """
         self._refresh_file_status()
         status = self._run_status
@@ -1683,10 +1729,8 @@ class FischMainWindow(QMainWindow):
             _set_metadata_label(self.file_size_label, 'Size', '—')
             _set_metadata_label(self.file_channels_label, 'Channels', '—')
             return
-        scope = Path(selected) if selected is not None else status.root
-        if scope.is_file():
-            scope = scope.parent
-        files = [path for path in status.files if path.parent == scope or scope in path.parents]
+        excluded = {state.workdir for state in status.states if state.excluded}
+        files = [path for path in status.files if path.parent not in excluded]
         _set_metadata_label(self.file_size_label, 'Size',
                             f'{self._run_size_bytes / 1024**3:.2f} GiB' if self._run_size_bytes >= 1024**3 else
                             f'{self._run_size_bytes / 1024**2:.1f} MiB')
@@ -1706,15 +1750,20 @@ class FischMainWindow(QMainWindow):
             except Exception:
                 pass
         suggestions = self._imported_channel_names if self._needs_conversion() else {}
-        if suggestions:
+        counts = set(self._raw_input_report.channel_counts.values()) if self._raw_input_report is not None else set()
+        if len(counts) > 1:
+            text = 'Mixed (' + ', '.join(str(count) for count in sorted(counts)) + ')'
+            tooltip = 'Different channel counts found among active run inputs. Ignore or exclude non-analysis inputs to resolve this.'
+        elif suggestions:
             text = ', '.join(values[0] + '?' if len(values) == 1 else 'Mixed?'
                              for _, values in sorted(suggestions.items()))
             tooltip = ('Imported channel names need validation in Convert. '
                        'Next applies your labels to processed files and converts fresh inputs.\n'
                        + '\n'.join(f'Channel {index + 1}: {", ".join(values)}' for index, values in sorted(suggestions.items())))
         else:
-            text = ', '.join(sorted(channels)) if channels else '—'
-            tooltip = 'Channel labels found in this selection’s saved images, including older and compacted arrays.'
+            text = ', '.join(sorted(channels)) if channels else str(next(iter(counts))) if counts else '—'
+            tooltip = ('Channels across active run inputs; ignored and excluded inputs are omitted. '
+                       'Saved images show their channel labels; unconverted inputs show their channel count.')
         _set_metadata_label(self.file_channels_label, 'Channels', text)
         self.file_channels_label.setToolTip(tooltip)
         self.adapter.saved_image_channels = list(channels)
@@ -1764,11 +1813,15 @@ class FischMainWindow(QMainWindow):
                 label, color = 'Up to date', COMPATIBLE_COLOR
                 tooltip = ('Existing saved results and paths pass the current checks. '
                            'This does not mean that every requested processing step has been completed.')
+            from fisch.legacy.api import legacy_final_without_raw
+            if label == 'Up to date' and any(not state.compacted and legacy_final_without_raw(state) for state in status.states):
+                label, color = 'Intermediate missing', OUTDATED_COLOR
+                tooltip = 'Historical repaired masks remain usable. Rebuild Tracking before rerunning Repair. Open Manage files for details.'
             text = f'{label} - {access}'
         if status is not None:
             compacted = sum(state.compacted for state in status.states)
             if compacted:
-                text += ' - <i>compacted</i>'
+                text = '<i>Compacted</i> - analysis only' if compacted == len(status.states) and text == 'Up to date - editable' else text + ' - <i>compacted: analysis only</i>'
                 tooltip += f'\nCompacted experiments: {compacted} of {len(status.states)}. Open Manage files for details.'
         self.file_status_label.setText(text)
         self.file_status_label.setStyleSheet(f'color: {color}; font-weight: bold;')
@@ -1877,7 +1930,7 @@ class FischMainWindow(QMainWindow):
                 logger.removeHandler(handler)
                 handler.close()
 
-    def _run_maintenance_plan(self, plan: ProcessingPlan) -> None:
+    def _run_maintenance_plan(self, plan: RebuildPlan) -> None:
         """
         Run reviewed maintenance through the existing worker without a second completion dialog.
         """
@@ -2304,7 +2357,11 @@ class FischMainWindow(QMainWindow):
         names = tuple(dict.fromkeys((cst.MASK_TRACK_EDITED_FILTERED, cst.MASK_TRACK_EDITED, *cst.TRACKING_NAMES)))
         sources = {path for path in status.files if path.name in names and path.is_file()}
         sources.update(path for state in status.states
-                       if (path := state.artifact(cst.ARTI_TRACK)) is not None and path.is_file())
+                       if not state.compacted
+                       for kind in (cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED, cst.ARTI_TRACK_EDITED)
+                       if (path := state.artifact(kind)) is not None and path.is_file())
+        compacted_folders = {state.workdir for state in status.states if state.compacted}
+        sources = {path for path in sources if path.parent not in compacted_folders}
         priority = {name: index for index, name in enumerate(names)}
         return sorted(sources, key=lambda path: (priority.get(path.name, len(names)), str(path)))
 

@@ -6,8 +6,9 @@ from scope_io import ScopeIO
 import numpy as np
 from bioimagequant import ExtractData
 
+from fisch.environment import constant as cst
 from fisch.tasks.analysis.manager import AnalysisManager, project_z
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.definitions.models import StepProfile
 from fisch.workflows.definitions.inputs import resolve_quantification_mask
 
@@ -38,6 +39,8 @@ class ExtractionManager(AnalysisManager):
         Load the image and label artifacts from the experiment state and prepare an ExtractData instance for quantification.
         """
         label_name, label_path = self._resolve_labels()
+        if label_name in (cst.ARTI_TRACK_REPAIRED, cst.ARTI_TRACK_EDITED):
+            label_name = cst.ARTI_TRACK
 
         image_reader = self.image_reader
         label_reader = ScopeIO.from_path(label_path)

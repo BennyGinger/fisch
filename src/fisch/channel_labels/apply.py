@@ -14,7 +14,7 @@ from fisch.channel_labels.documents import rename_workflow_meta, rename_table, r
 from fisch.channel_labels.lock import run_write_guard
 from fisch.channel_labels.model import LabelPlan
 from fisch.channel_labels.persistence import atomic_bytes, atomic_table
-from fisch.workflows.artifacts.provenance import require_writable
+from fisch.file_management.guards import require_writable
 
 
 def apply_labels(plan: LabelPlan,

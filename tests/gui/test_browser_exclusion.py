@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication
 
 from fisch.gui.main_window.run_browser import OUTDATED_COLOR, RunDirectoryBrowser
 from fisch.integrity.structure import RunCompatibility
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 
 
 def _application() -> QApplication:
@@ -57,7 +57,7 @@ def test_browser_mixed_selection_actions_and_parent_badges(tmp_path: Path) -> No
     browser.tree.selectionModel().select(index, QItemSelectionModel.SelectionFlag.ClearAndSelect
                                          | QItemSelectionModel.SelectionFlag.Rows)
     assert browser.exclusion_button.isEnabled()
-    assert browser.exclusion_button.text() == 'Re-include exps.'
+    assert browser.exclusion_button.text() == 'Re-include'
     assert browser.exclude_others_button.isEnabled()
     others_requests: list[tuple[list[Path], bool]] = []
 
@@ -88,7 +88,7 @@ def test_browser_mixed_selection_actions_and_parent_badges(tmp_path: Path) -> No
     parent_index = browser.model.index(str(active.workdir.parent))
     browser.tree.selectionModel().select(parent_index, QItemSelectionModel.SelectionFlag.Select
                                          | QItemSelectionModel.SelectionFlag.Rows)
-    assert browser.exclusion_button.text() == 'Exclude exps.'
+    assert browser.exclusion_button.text() == 'Exclude'
     browser._on_clicked(parent_index)
     assert browser.selection_label.text() == 'Selected: 2 folders · 2 experiments'
     browser.exclusion_button.click()
@@ -99,7 +99,7 @@ def test_browser_mixed_selection_actions_and_parent_badges(tmp_path: Path) -> No
     browser.set_processing(False)
     assert browser.exclusion_button.isEnabled()
     browser.set_experiment_status(replace(status, states=(replace(active, excluded=True), excluded)))
-    assert browser.exclusion_button.text() == 'Re-include exps.'
+    assert browser.exclusion_button.text() == 'Re-include'
     assert browser.model.folder_exclusion[active.workdir.parent] == (2, 2)
     browser.tree.clearSelection()
     assert not browser.exclusion_button.isEnabled()
@@ -181,13 +181,14 @@ def test_main_browser_toggle_and_analysis_rebuild(tmp_path: Path, monkeypatch: p
     from fisch.tasks.analysis.aggregate import save_master_analysis_table
     from fisch.tasks.common.table_results import save_parquet
     from fisch.tasks.convert import convert
-    from fisch.workflows.artifacts.provenance import read_metadata
+    from fisch.run_data.api import read_metadata
     from fisch.workflows.definitions.registry import REGISTRY
-    from fisch.workflows.experiments import load_experiment_state, save_experiment_state
-    from fisch.workflows.planning.rebuild import ProcessingPlan
+    from fisch.run_data.api import load_experiment_state, save_experiment_state
+    from fisch.rebuild.api import (RebuildPlan)
 
     app = _application()
     monkeypatch.setattr('fisch.gui.file_management.manager.run_file_task', lambda task, *args, **kwargs: task())
+    monkeypatch.setattr('fisch.gui.file_management.manager.confirm_files', lambda *args, **kwargs: True)
     source = tmp_path / 'input.tif'
     tifffile.imwrite(source, np.ones((8, 8), dtype=np.uint16), metadata={'axes': 'YX'})
     state = convert(ConvertSettings(), ExperimentState.init(tmp_path, source, run_dir=tmp_path),
@@ -214,7 +215,7 @@ def test_main_browser_toggle_and_analysis_rebuild(tmp_path: Path, monkeypatch: p
     window.show()
     app.processEvents()
 
-    def unexpected_processing(plan: ProcessingPlan) -> None:
+    def unexpected_processing(plan: RebuildPlan) -> None:
         """
         Fail if valid individual measurements are unnecessarily rerun.
         """
@@ -236,14 +237,17 @@ def test_main_browser_toggle_and_analysis_rebuild(tmp_path: Path, monkeypatch: p
         action()
         assert not master.exists()
         window._refresh_run_inventory()
-        assert window.run_browser.exclusion_button.text() == 'Re-include exps.'
+        assert window.run_browser.exclusion_button.text() == 'Re-include'
         window.run_browser.exclusion_button.click()
         assert not load_experiment_state(state.workdir).excluded
-        assert window._artifact_report is not None and window._artifact_report.outdated_masters == (master,)
+        # A missing master is a future output, rather than an outdated existing file.
+        assert window._artifact_report is not None and not window._artifact_report.outdated_masters
         assert not window._artifact_report.blocking_conflicts, window._artifact_report.describe()
         action = _rebuild_action(tmp_path, window, QLabel(), unexpected_processing)
-        assert action is not None
-        action()
+        assert action is None
+        save_master_analysis_table([load_experiment_state(state.workdir)], tmp_path,
+                                    artifact_kind=cst.ARTI_DIST_PROF,
+                                    output_name=cst.MASTER_DISTANCE_PROFILE_NAME)
         assert pd.read_parquet(master)['distance'].tolist() == [1]
         assert table.read_bytes() == original_table
         window._refresh_run_inventory()

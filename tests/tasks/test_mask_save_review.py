@@ -9,8 +9,9 @@ from scope_io.writers.metadata_update import rewrite_metadata
 
 from fisch.tasks.reference_mask import ReferenceMaskSession
 from fisch.tasks.roi_mask import RoiSession
-from fisch.workflows.artifacts.branch_masks import geometry, refresh_branch
-from fisch.workflows.artifacts.provenance import read_metadata
+from fisch.run_data.api import geometry
+from fisch.file_management.geometry import refresh_branch
+from fisch.run_data.api import read_metadata
 
 pytestmark = pytest.mark.usefixtures("current_format_tiffs")
 

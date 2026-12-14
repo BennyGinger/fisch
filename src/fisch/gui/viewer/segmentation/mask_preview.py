@@ -15,7 +15,7 @@ from fisch.interaction.planes import PlaneStore
 from fisch.settings.models import SegmentChannelSettings
 from fisch.tasks.analysis.extraction.manager import resolve_extraction_labels
 from fisch.tasks.segmentation.preview_cache import SegmentationPreview
-from fisch.workflows.experiments import load_experiment_state
+from fisch.run_data.api import load_experiment_state
 
 
 def saved_mask_path(folder: Path, *, compartment: bool, config: Mapping[str, Any] | None = None) -> Path | None:
@@ -39,7 +39,7 @@ def saved_mask_path(folder: Path, *, compartment: bool, config: Mapping[str, Any
             if cst.ARTI_SEG in profile.additional_artifacts:
                 names = cst.SEGMENTATION_NAMES
             elif not profile.use_tracking_edits:
-                names = cst.UNEDITED_TRACKING_NAMES
+                names = (cst.REPAIRED_TRACKING_NAMES if cst.ARTI_TRACK_REPAIRED in profile.additional_artifacts else cst.RAW_TRACKING_NAMES)
         return next((folder / name for name in names if (folder / name).is_file()), None)
     if compartment:
         try:

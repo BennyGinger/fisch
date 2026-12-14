@@ -9,7 +9,7 @@ import tifffile
 from fisch.environment import constant as cst
 from fisch.gui.settings import SettingsAdapter
 from fisch.pipeline import start_pipeline
-from fisch.workflows.experiments import discover_saved_states, save_experiment_state
+from fisch.run_data.api import discover_saved_states, save_experiment_state
 
 
 class IdentityRegistration:
@@ -88,8 +88,8 @@ def test_real_artifacts_segmentation_tracking_and_analysis_provenance(tmp_path: 
     Preserve lineage and rerun terminal Quantification without reviewing the overwrite.
     """
     from types import SimpleNamespace
-    from fisch.workflows.artifacts.provenance import read_metadata
-    from fisch.workflows.planning.compaction import compact_run
+    from fisch.run_data.api import read_metadata
+    from fisch.file_management.compaction import compact_run
     from fisch.integrity.artifacts import inspect_run
     class Segmenter:
         output_axis_order = 'TYX'

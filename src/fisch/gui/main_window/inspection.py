@@ -20,3 +20,5 @@ class RunInspection:
     raw: RawInputReport | None = None
     channels: dict[Path, tuple[str, ...]] = field(default_factory=dict)
     imported_names: dict[int, tuple[str, ...]] = field(default_factory=dict)
+    raw_files: tuple[Path, ...] = ()
+    ignored_paths: tuple[Path, ...] = ()

@@ -6,7 +6,7 @@ from typing import Any, Mapping
 from fisch.environment import constant as cst
 from fisch.tasks.common.artifact_results import complete_step_result
 from fisch.workflows.definitions.models import StepProfile
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.runtime.errors import StepExecutionError
 from fisch.workflows.definitions.inputs import resolve_inputs
 
@@ -23,6 +23,8 @@ def register_tracking_edit(exp_state: ExperimentState,
     Register the tracking artifact finalized by the interactive editor.
     """
     try:
+        if exp_state.compacted:
+            raise ValueError('Compacted experiments allow analysis only. Rebuild before editing tracks.')
         source_path = exp_state.artifact(step_profile.input_artifact)
         inputs = resolve_inputs(exp_state, step_profile)
         image_path = inputs.get(step_profile.additional_artifacts[0]) if step_profile.additional_artifacts else exp_state.artifact(cst.ARTI_IMG)
@@ -37,7 +39,7 @@ def register_tracking_edit(exp_state: ExperimentState,
                 f"{exp_state.experiment_id}: missing image input.")
         if not saved_path.is_file():
             raise StepExecutionError(f"Edited tracking artifact does not exist: {saved_path}")
-        if saved_path.name not in {cst.MASK_TRACK,
+        if saved_path.name not in {*cst.UNEDITED_TRACKING_NAMES,
                                    cst.MASK_TRACK_EDITED,
                                    cst.MASK_TRACK_EDITED_FILTERED}:
             raise StepExecutionError(f"Unexpected edited tracking filename: {saved_path.name}")

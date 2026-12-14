@@ -16,9 +16,9 @@ from fisch.settings.models import ExtractSettings
 from fisch.tasks.analysis.extraction.compartment_export import compartment_export_paths
 from fisch.tasks.analysis.extraction.extract import extract
 from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.experiments import ExperimentState, discover_saved_states, save_experiment_state
+from fisch.run_data.api import ExperimentState, discover_saved_states, save_experiment_state
 from fisch.file_management.compaction import apply_compaction
-from fisch.workflows.planning.compaction import plan_compaction
+from fisch.file_management.compaction import plan_compaction
 
 
 @pytest.fixture
@@ -119,7 +119,7 @@ def test_full_rebuild_after_compaction_obeys_saved_export_setting(
     from fisch.tasks.common.artifact_results import save_step_result
     from fisch.tasks.common.preparation import load_input_reader
     from fisch.workflows.definitions.models import StepProfile
-    from fisch.workflows.planning.rebuild import execute_plan, plan_full_rebuild
+    from fisch.rebuild.api import (execute_plan, plan_full_rebuild)
 
     state = tracked_experiment
     assert state.run_dir is not None
@@ -130,6 +130,8 @@ def test_full_rebuild_after_compaction_obeys_saved_export_setting(
     adapter = SettingsAdapter()
     adapter.load(run_settings_path(root))
     adapter.set_segment_channels([{"channel": "Red"}, {"channel": "Green"}])
+    adapter.set_field_value(cst.StepName.SEGMENT, "execution", "thread")
+    adapter.set_field_value(cst.StepName.TRACK, "execution", "thread")
     adapter.set_field_value(cst.StepName.TRACK, "channel_to_track", ["Red", "Green"])
     adapter.set_field_value(cst.StepName.EXTRACT, "compartments", True)
     adapter.set_field_value(cst.StepName.EXTRACT, "save_compartment_masks", save_masks)

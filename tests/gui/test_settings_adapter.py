@@ -132,19 +132,23 @@ def test_mask_request_settings_round_trip(tmp_path: Path) -> None:
 
 
 def test_tracking_postprocess_settings_round_trip(tmp_path: Path) -> None:
+    """
+    Persist independent Repair controls without restoring the nested Track section.
+    """
     adapter = SettingsAdapter()
     adapter.run_dir = str(tmp_path)
-    adapter.set_field_value(StepName.TRACK, "postprocess.enabled", True)
-    adapter.set_field_value(StepName.TRACK, "postprocess.shape_similarity", 0.8)
+    adapter.set_step_enabled(StepName.REPAIR_TRACK, True)
+    adapter.set_field_value(StepName.REPAIR_TRACK, "shape_similarity", 0.8)
 
     path = adapter.save_to_run_dir()
     reloaded = SettingsAdapter()
     reloaded.load(path)
 
-    assert reloaded.field_value(StepName.TRACK, "postprocess.enabled") is True
+    assert reloaded.step_enabled(StepName.REPAIR_TRACK) is True
     assert reloaded.field_value(
-        StepName.TRACK, "postprocess.shape_similarity") == 0.8
+        StepName.REPAIR_TRACK, "shape_similarity") == 0.8
     assert "filter_by_length" not in reloaded.document[StepName.TRACK]["params"]
     assert reloaded.field_value(
-        StepName.TRACK, "postprocess.minimum_appearances") == 5
-    assert "postprocess.shape_similarity" in STEP_LAYOUTS[StepName.TRACK].basic
+        StepName.REPAIR_TRACK, "minimum_appearances") == 5
+    assert "shape_similarity" in STEP_LAYOUTS[StepName.REPAIR_TRACK].basic
+    assert "postprocess" not in reloaded.document[StepName.TRACK]["params"]

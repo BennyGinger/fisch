@@ -9,8 +9,8 @@ from typing import Any
 from fisch.environment import constant as cst
 from fisch.integrity.space import processing_bytes
 from fisch.workflows.definitions import DEFINITIONS
-from fisch.workflows.experiments import ExperimentState
-from fisch.workflows.artifacts.checkpoints import checkpoint_complete
+from fisch.run_data.api import ExperimentState
+from fisch.integrity.completion import checkpoint_complete
 from fisch.integrity.completion import decide_run
 from fisch.file_management.guards import require_free_space
 

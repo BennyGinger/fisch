@@ -21,14 +21,32 @@ reference material. These describe existing functionality, not unfinished work.
 - [Git and submodule cheatsheet](Guides/git_cheatsheet.md): maintaining the FIScH checkout
   and its numerical libraries.
 
+## Input-selection implementation record
+
+- [Shared input selection](input_selection_plan.md): raw-file/folder ignore rules,
+  portable experiment exclusion, GUI/CLI behavior and staged validation.
+
 ## Open implementation plans
+
+- [Run-data/domain extraction](Refactor_domains.md): canonical state/provenance/layout API,
+  ownership of split helpers, import boundaries and staged validation.
+
+
+- [Legacy domain consolidation](legacy_domain_consolidation_plan.md): public recognition,
+  read-only translations and migration planning; old forwarding imports removed.
+
+- [Tracking repair, rebuild manager and resource execution](tracking_repair_rebuild_manager_and_gpu_execution_plan.md): independent raw/repaired masks, legacy handling, compacted analysis, the shared rebuild API and resource pools.
 
 These plans contain unfinished work or await owner review and remain at this level. Developer guides
 live in `Guides/`; completed implementation records live in `Done/`.
 
+- [GPU settings and benchmarks](gpu_settings_and_benchmarks.md): measured
+  segmentation worker scaling, proposed resource recovery, and tracking tests.
+
 - [File-management restructuring](file_management_restructure_plan.md): implemented
-  extraction retained for owner review, with execution in file management and all
-  planning/orchestration in workflows; validation and limitations are recorded.
+  extraction retained for owner review; file-action planning and execution now
+  share the file-management API, while rebuild coordination lives in `fisch.rebuild`.
+  Validation and limitations are recorded.
 - [Merge quantification](merge_quantification_plan.md): explicitly combine
   measurements from independently processed runs, including different channel counts.
 - [Selective independent-mask deletion](independent_mask_deletion_plan.md):

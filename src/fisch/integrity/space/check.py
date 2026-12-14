@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 
 from fisch.environment import constant as cst
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 
 
 def file_bytes(paths: Iterable[Path]) -> int:

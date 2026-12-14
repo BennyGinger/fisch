@@ -6,7 +6,7 @@ import numpy as np
 
 from bg_sub import bg_sub
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import BGSubSettings
 from fisch.tasks.common.artifact_results import save_step_result
 from fisch.tasks.common.preparation import load_input_reader, resolve_step_run

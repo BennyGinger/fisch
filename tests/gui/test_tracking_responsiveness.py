@@ -1,6 +1,6 @@
 """Background trajectories, incremental edits, and initial mask channel selection."""
 from pathlib import Path
-from fisch.environment.paths import experiment_cache
+from fisch.run_data.layout import experiment_cache
 from threading import Event
 from time import monotonic
 from typing import cast

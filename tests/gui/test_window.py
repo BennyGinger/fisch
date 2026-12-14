@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
-from PySide6.QtWidgets import QApplication, QFileDialog, QFormLayout, QMessageBox, QWidget
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QFileDialog, QFormLayout, QMessageBox, QWidget
 
 from fisch.environment.constant import StepName, WORKFLOW_ORDER
 from fisch.workflows.runtime.progress import (
@@ -27,6 +27,21 @@ def _application() -> QApplication:
     return cast(QApplication, QApplication.instance() or QApplication([]))
 
 
+def _converted_run(root: Path) -> None:
+    """
+    Create a valid portable converted experiment for processing-page checks.
+    """
+    import numpy as np
+    from tifffile import imwrite
+    from fisch.tasks.convert import convert
+    from fisch.settings.models import ConvertSettings
+    from fisch.run_data.api import ExperimentState
+    from fisch.workflows.definitions import DEFINITIONS
+    source = root / 'input.tif'
+    imwrite(source, np.ones((2, 8, 8), dtype=np.uint16), imagej=True, metadata={'axes': 'TYX'})
+    convert(ConvertSettings(channel_labels=['GFP']), ExperimentState.init(root, source), DEFINITIONS[StepName.CONVERT].profile)
+
+
 @pytest.fixture(autouse=True)
 def _nonblocking_warning_dialogs(monkeypatch):
     monkeypatch.setattr(
@@ -41,7 +56,7 @@ def test_main_window_builds_all_steps_and_dynamic_editors(tmp_path) -> None:
     adapter = SettingsAdapter()
     adapter.run_dir = str(tmp_path)
     adapter.set_field_value(StepName.CONVERT, "channel_labels", ["GFP"])
-    (tmp_path / "proc_array.tif").touch()
+    _converted_run(tmp_path)
     window = FischMainWindow(adapter)
 
     assert window.convert_tabs.count() == 1
@@ -57,9 +72,12 @@ def test_main_window_builds_all_steps_and_dynamic_editors(tmp_path) -> None:
     assert window.user_name_edit.toolTip()
     for widget in window.runtime_editor.widgets.values():
         assert widget.toolTip()
-        form = widget.parentWidget().layout()
+        parent = widget.parentWidget()
+        assert parent is not None
+        form = parent.layout()
+        assert isinstance(form, QFormLayout)
         label = form.labelForField(widget)
-        assert label.toolTip()
+        assert label is not None and label.toolTip()
 
     segment_item = window._editors[StepName.SEGMENT].enable_group
     segment_editor = window._editors[StepName.SEGMENT]
@@ -74,7 +92,7 @@ def test_main_window_builds_all_steps_and_dynamic_editors(tmp_path) -> None:
     register_editor._update_worker_state()
     assert register_editor.widgets["workers"].isEnabled() is False
 
-    segment_editor.channel_widgets[0]["channel"].setCurrentText("GFP")
+    cast(QComboBox, segment_editor.channel_widgets[0]["channel"]).setCurrentText("GFP")
     segment_editor.sync_to_adapter()
     assert adapter.segment_channels()[0]["channel"] == "GFP"
 
@@ -99,7 +117,7 @@ def test_tracking_channels_follow_segmentation_multi_selection(tmp_path) -> None
 
     selector.set_channel_selected(0, False)
     assert adapter.field_value(StepName.TRACK, "channel_to_track") == ["GFP"]
-    segment_editor.channel_widgets[1]["channel"].setCurrentText("RFP")
+    cast(QComboBox, segment_editor.channel_widgets[1]["channel"]).setCurrentText("RFP")
 
     assert [selector.itemText(index) for index in range(selector.count())] == [
         "BFP", "RFP"]
@@ -128,7 +146,7 @@ def test_conversion_and_processing_are_distinct_pages(tmp_path) -> None:
 
 def test_reopening_converted_experiment_starts_on_preprocess(tmp_path) -> None:
     _application()
-    (tmp_path / "proc_array.tif").touch()
+    _converted_run(tmp_path)
     adapter = SettingsAdapter()
     adapter.run_dir = str(tmp_path)
     window = FischMainWindow(adapter)
@@ -151,7 +169,7 @@ def test_settings_remain_editable_during_run(tmp_path: Path) -> None:
     Keep settings available while blocking data tools during pipeline execution.
     """
     app = _application()
-    (tmp_path / "proc_array.tif").touch()
+    _converted_run(tmp_path)
     adapter = SettingsAdapter()
     adapter.run_dir = str(tmp_path)
     adapter.user_name = "test"
@@ -173,7 +191,7 @@ def test_settings_remain_editable_during_run(tmp_path: Path) -> None:
     window._select_step(StepName.BG_SUB)
     editor = window._editors[StepName.BG_SUB]
     editor.enable_group.setChecked(True)
-    editor.widgets["sigma"].setValue(2.5)
+    cast(FloatWidget, editor.widgets["sigma"]).setValue(2.5)
     window._refresh_phase_access()
     assert editor.widgets["sigma"].isEnabled()
     assert adapter.field_value(StepName.BG_SUB, "sigma") == 2.5
@@ -206,7 +224,8 @@ def test_runtime_unlock_control_updates_phase_access_immediately(tmp_path) -> No
     adapter.run_dir = str(tmp_path)
     window = FischMainWindow(adapter)
     assert not window._editors[StepName.BG_SUB].isEnabled()
-    window.runtime_editor.widgets["unlock_all_tabs"].setChecked(True)
+    assert window.runtime_editor is not None
+    cast(QCheckBox, window.runtime_editor.widgets["unlock_all_tabs"]).setChecked(True)
     assert window._editors[StepName.BG_SUB].isEnabled()
     assert not window.segtune_button.isEnabled()
     window.close()
@@ -214,7 +233,7 @@ def test_runtime_unlock_control_updates_phase_access_immediately(tmp_path) -> No
 
 def test_refresh_keeps_selected_page_when_arrays_already_exist(tmp_path) -> None:
     _application()
-    (tmp_path / "proc_array.tif").touch()
+    _converted_run(tmp_path)
     adapter = SettingsAdapter()
     adapter.run_dir = str(tmp_path)
     window = FischMainWindow(adapter)
@@ -234,31 +253,31 @@ def test_custom_runtime_settings_start_collapsed() -> None:
 
     assert window.runtime_editor is not None
     assert not window.runtime_editor._advanced_group.isChecked()
-    assert window.runtime_editor.widgets["execution"].currentText() == "batch"
+    assert cast(QComboBox, window.runtime_editor.widgets["execution"]).currentText() == "batch"
     window.close()
 
 
 def test_tracking_postprocess_controls_follow_toggle() -> None:
     _application()
     adapter = SettingsAdapter()
-    editor = StepSettingsEditor(adapter, StepName.TRACK)
+    editor = StepSettingsEditor(adapter, StepName.REPAIR_TRACK)
 
-    assert editor.widgets["postprocess.enabled"].isChecked() is False
+    assert editor.enable_group.isChecked() is False
     for path in (
-        "postprocess.shape_similarity",
-        "postprocess.minimum_appearances",
-        "postprocess.extrapolate_start",
-        "postprocess.extrapolate_end",
+        "shape_similarity",
+        "minimum_appearances",
+        "extrapolate_start",
+        "extrapolate_end",
     ):
         assert editor.widgets[path].isEnabled() is False
 
-    editor.widgets["postprocess.enabled"].setChecked(True)
-    assert adapter.field_value(StepName.TRACK, "postprocess.enabled") is True
+    editor.enable_group.setChecked(True)
+    assert adapter.step_enabled(StepName.REPAIR_TRACK) is True
     for path in (
-        "postprocess.shape_similarity",
-        "postprocess.minimum_appearances",
-        "postprocess.extrapolate_start",
-        "postprocess.extrapolate_end",
+        "shape_similarity",
+        "minimum_appearances",
+        "extrapolate_start",
+        "extrapolate_end",
     ):
         assert editor.widgets[path].isEnabled() is True
 
@@ -282,7 +301,7 @@ def test_custom_log_directory_in_advanced_runtime_settings(tmp_path: Path) -> No
     assert not editor._advanced_group.isChecked()
     editor._advanced_group.setChecked(True)
     assert editor.widgets["log_dir"].isEnabled()
-    editor.widgets["log_dir"].setText("")
+    cast(QLineEdit, editor.widgets["log_dir"]).setText("")
     editor.sync_to_adapter()
     assert adapter.runtime_value("log_dir") == ""
     window.close()
@@ -523,7 +542,9 @@ def test_all_workflow_steps_have_descriptive_tooltips_for_every_field(
     for path, widget in editor.widgets.items():
         assert widget.toolTip()
         assert widget.toolTip() != path
-        form = widget.parentWidget().layout()
+        parent = widget.parentWidget()
+        assert parent is not None
+        form = parent.layout()
         if isinstance(form, QFormLayout):
             label = form.labelForField(widget)
             assert label is not None and label.toolTip()
@@ -614,7 +635,7 @@ def test_main_action_buttons_describe_their_behavior(tmp_path: Path) -> None:
     Explain file management, reports and viewer actions at their entry points.
     """
     _application()
-    (tmp_path / "proc_array.tif").touch()
+    _converted_run(tmp_path)
     adapter = SettingsAdapter()
     adapter.run_dir = str(tmp_path)
     window = FischMainWindow(adapter)
@@ -732,6 +753,7 @@ def test_advanced_settings_collapse_their_space_and_conveyor_is_default():
     window.show()
     app.processEvents()
     for editor in (window.runtime_editor, window._editors[StepName.CONVERT]):
+        assert editor is not None
         group = editor._advanced_group
         before = group.sizeHint()
         group.setChecked(True)
@@ -769,7 +791,7 @@ def test_convert_projection_none_can_be_selected() -> None:
     _application()
     adapter = SettingsAdapter()
     window = FischMainWindow(adapter)
-    combo = window._editors[StepName.CONVERT].widgets["z_projection"]
+    combo = cast(QComboBox, window._editors[StepName.CONVERT].widgets["z_projection"])
     combo.setCurrentText("None")
     assert adapter.field_value(StepName.CONVERT, "z_projection") == "None"
     assert StepName.CONVERT not in adapter.validate_steps()
@@ -910,7 +932,7 @@ def test_save_and_reload_settings_with_unassigned_segmentation_channel(
 
     assert window.adapter.segment_channels()[0]["channel"] == ""
     assert window.adapter.step_enabled(StepName.SEGMENT) == enabled
-    assert window._editors[StepName.SEGMENT].channel_widgets[0]["channel"].currentText() == ""
+    assert cast(QComboBox, window._editors[StepName.SEGMENT].channel_widgets[0]["channel"]).currentText() == ""
     window.close()
 
 
@@ -922,7 +944,7 @@ def test_blank_default_segmentation_channel_blocks_run_until_selected(tmp_path) 
     adapter.set_field_value(StepName.CONVERT, "channel_labels", ["RFP"])
     window = FischMainWindow(adapter)
     app.processEvents()
-    field = window._editors[StepName.SEGMENT].channel_widgets[0]["channel"]
+    field = cast(QComboBox, window._editors[StepName.SEGMENT].channel_widgets[0]["channel"])
     assert field.currentText() == ""
     assert window.run_button.isEnabled()
 
@@ -969,7 +991,7 @@ def test_run_button_tracks_missing_enabled_inputs(tmp_path: Path) -> None:
     reference_channel = window._editors[StepName.REGISTER_CHANNEL].widgets[
         "reference_channel"
     ]
-    reference_channel.setCurrentText("GFP")
+    cast(QComboBox, reference_channel).setCurrentText("GFP")
     assert window.run_button.isEnabled()
     window.close()
 
@@ -991,7 +1013,7 @@ def test_segmentation_tuner_does_not_warn_about_missing_target_channel(
             self.compartment_settings_applied = DummySignal()
 
     app = _application()
-    (tmp_path / "proc_array.tif").touch()
+    _converted_run(tmp_path)
     adapter = SettingsAdapter()
     adapter.run_dir = str(tmp_path)
     adapter.set_field_value(StepName.CONVERT, "channel_labels", ["GFP"])
@@ -1015,8 +1037,16 @@ def test_segmentation_tuner_does_not_warn_about_missing_target_channel(
 @pytest.fixture(autouse=True)
 def isolate_settings_navigation_inventory(monkeypatch: pytest.MonkeyPatch) -> None:
     """
-    Isolate navigation/settings tests from metadata checks on empty image fixtures.
+    Inspect portable fixtures while isolating intentionally empty image placeholders.
     """
-    from fisch.integrity.structure import RunCompatibility
-    monkeypatch.setattr('fisch.gui.main_window.window.inspect_run_compatibility',
-        lambda root: RunCompatibility(Path(root).resolve(), (), (), (), ()))
+    from fisch.integrity.structure import RunCompatibility, inspect_run_compatibility
+    from fisch.run_data.api import discover_saved_states
+
+    def inspect(root: Path) -> RunCompatibility:
+        """
+        Preserve real converted-state evidence for processing-page checks.
+        """
+        return (inspect_run_compatibility(root) if discover_saved_states(root)
+                else RunCompatibility(Path(root).resolve(), (), (), (), ()))
+
+    monkeypatch.setattr('fisch.gui.main_window.window.inspect_run_compatibility', inspect)

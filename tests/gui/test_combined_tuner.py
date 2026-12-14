@@ -12,7 +12,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from fisch.environment import constant as cst
-from fisch.workflows.experiments import ExperimentState, save_experiment_state
+from fisch.run_data.api import ExperimentState, save_experiment_state
 from fisch.gui.viewer.segmentation.window import SegmentationTunerWindow
 from fisch.settings.models import ExtractSettings, SegmentChannelSettings, SegmentSettings
 from fisch.tasks.segmentation.preview_cache import SegmentationPreview

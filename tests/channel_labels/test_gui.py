@@ -13,7 +13,7 @@ from pytest import MonkeyPatch
 from scope_io import ScopeIO
 
 from fisch.environment.constant import StepName, ARTI_IMG
-from fisch.workflows.experiments import ExperimentState, save_experiment_state
+from fisch.run_data.api import ExperimentState, save_experiment_state
 from datetime import datetime, timezone
 from dataclasses import replace
 from fisch.gui.channel_labels.panel import ChannelLabelsPanel

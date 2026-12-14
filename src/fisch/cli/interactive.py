@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 from collections.abc import Callable
 from fisch.integrity.artifacts import ArtifactReport
-from fisch.workflows.planning.api import ProcessingPlan
+from fisch.rebuild.api import RebuildPlan
 from fisch.workflows.runtime.interactive.messages import MaskCollectionRequest, TrackEditRequest, TrackEditOutcome
 from pathlib import Path
 import sys
@@ -39,7 +39,7 @@ def run_pipeline_cli(settings_path: Path,
                      *,
                      artifact_decision: Callable[[ArtifactReport], str] | None = None,
                      upgrading: bool = False,
-                     maintenance: ProcessingPlan | None = None,
+                     maintenance: RebuildPlan | None = None,
                      show_completion: bool = True,
                      ) -> None:
     """

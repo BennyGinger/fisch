@@ -15,13 +15,6 @@ from fisch.gui.segmentation_models.loader import model_options_loader
 from fisch.gui.segmentation_models.options import CellposeModelOptions, model_setting_path
 
 
-TRACK_POSTPROCESS_PARAMETERS = (
-    "postprocess.shape_similarity",
-    "postprocess.minimum_appearances",
-    "postprocess.extrapolate_start",
-    "postprocess.extrapolate_end",
-)
-
 COMPARTMENT_PARAMETERS = ("compartments", "membrane_thickness", "dilation_radius", "save_compartment_masks")
 WORKFLOW_INCLUSION_TOOLTIP = (
     "Checked: use this step's output, reusing existing results when valid.\n"
@@ -112,14 +105,14 @@ class StepSettingsEditor(QWidget):
         super().__init__(parent)
         self.adapter = adapter
         self.step = step
+        self._saved_tracking_channels: tuple[str, ...] = ()
         self._model_loader = model_options_loader() if step == StepName.SEGMENT else None
         if self._model_loader is not None:
             self._model_loader.ready.connect(self._model_choices_ready)
             self._model_loader.failed.connect(self._model_choices_failed)
         self.widgets: dict[str, ValueWidget | ChannelChoiceWidget | ChannelSelectionWidget] = {}
         self._field_rows: list[QWidget] = []
-        self._editable = True
-        self._track_postprocess_parameters: QWidget | None = None
+        self._editable = adapter.step_enabled(step)
 
         layout_spec = STEP_LAYOUTS[step]
         self._advanced_paths = set(layout_spec.advanced)
@@ -147,18 +140,13 @@ class StepSettingsEditor(QWidget):
         self.enable_group = basic
         basic.toggled.connect(self._enabled_toggled)
         basic_form = QFormLayout(basic)
-        if step == StepName.TRACK:
-            self._add_fields(basic_form, tuple(path for path in layout_spec.basic
-                                               if not path.startswith("postprocess.")))
-        elif step == StepName.EXTRACT:
+        if step == StepName.EXTRACT:
             self._add_fields(basic_form, tuple(path for path in layout_spec.basic if path not in COMPARTMENT_PARAMETERS))
         else:
             self._add_fields(basic_form, layout_spec.basic)
         contents_layout.addWidget(basic)
         if step == StepName.EXTRACT:
             self._add_compartment_section(contents_layout)
-        if step == StepName.TRACK:
-            self._add_track_postprocess_section(contents_layout)
         if step == StepName.SEGMENT:
             self.channel_sections = QWidget()
             self.channel_sections_layout = QVBoxLayout(self.channel_sections)
@@ -302,7 +290,7 @@ class StepSettingsEditor(QWidget):
             return cast(ValueWidget, widget)
         bounded = (self.step, path) in (
             (StepName.BG_SUB, "threshold"),
-            (StepName.TRACK, "postprocess.shape_similarity"),
+            (StepName.REPAIR_TRACK, "shape_similarity"),
             (StepName.SEGMENT, "user_settings.stitch_threshold"),
         )
         continuous = bounded or (self.step == StepName.SEGMENT and path in (
@@ -312,7 +300,7 @@ class StepSettingsEditor(QWidget):
                                      )
         if bounded and isinstance(widget, FloatWidget):
             widget.setRange(0, 1)
-        if continuous and self.step in (StepName.SEGMENT, StepName.TRACK) and isinstance(widget, FloatWidget):
+        if continuous and self.step in (StepName.SEGMENT, StepName.REPAIR_TRACK) and isinstance(widget, FloatWidget):
             widget.setSingleStep(0.1)
         if self.step == StepName.SEGMENT and path == "user_settings.flow_threshold" and isinstance(widget, (IntWidget, FloatWidget)):
             widget.setMinimum(0)
@@ -368,55 +356,19 @@ class StepSettingsEditor(QWidget):
         if self.step == StepName.TRACK:
             self.refresh_tracking_channels()
 
-    def _add_track_postprocess_section(self, parent_layout: QVBoxLayout) -> None:
-        """
-        Explain optional stationary-cell repair and group its dependent controls.
-        """
-        toggle = BoolWidget(bool(self.adapter.field_value(self.step, "postprocess.enabled")))
-        toggle.setText(field_label("postprocess.enabled"))
-        toggle.setToolTip(field_tooltip(self.step, "postprocess.enabled"))
-        toggle.value_changed.connect(lambda value: self._store_value("postprocess.enabled", value))
-        self.widgets["postprocess.enabled"] = cast(ValueWidget, toggle)
-        parent_layout.addWidget(toggle)
-        self._field_rows.append(toggle)
-
-        section = QGroupBox()
-        section.setFlat(True)
-        section.setAccessibleName(field_label("postprocess.enabled"))
-        layout = QVBoxLayout(section)
-        description = QLabel(
-            "For cells that remain in approximately the same position. Uses IoU (intersection over union) "
-            "tracking to reconnect fragmented tracks, removes inconsistent masks, and fills missing frames. "
-            "Tracks with too few reliable "
-            "observations are removed. Leave off for migrating cells.")
-        description.setWordWrap(True)
-        description.setStyleSheet("color: #b8b8b8;")
-        layout.addWidget(description)
-
-        parameters = QWidget()
-        parameter_form = QFormLayout(parameters)
-        parameter_form.setContentsMargins(0, 4, 0, 0)
-        explanations = (
-            "Higher values reject more masks that differ from the cell's typical shape.",
-            "Number of consistent observations needed to keep a track.",
-            "Copies the first reliable mask into earlier frames.",
-            "Copies the last reliable mask into later frames.",
-        )
-        self._add_fields(parameter_form, TRACK_POSTPROCESS_PARAMETERS,
-                          dict(zip(TRACK_POSTPROCESS_PARAMETERS, explanations, strict=True)),
-                          )
-        self._track_postprocess_parameters = parameters
-        layout.addWidget(parameters)
-        parent_layout.addWidget(section)
-
     def _segmentation_channel_labels(self) -> list[str]:
         """
         Segmentation channel labels.
         """
-        return list(dict.fromkeys(
-            str(entry.get("channel", "")).strip()
-            for entry in self.adapter.segment_channels()
-            if str(entry.get("channel", "")).strip()))
+        planned = [str(entry.get("channel", "")).strip() for entry in self.adapter.segment_channels()
+                   if str(entry.get("channel", "")).strip()]
+        return list(dict.fromkeys([*planned, *self._saved_tracking_channels]))
+
+    def set_tracking_source_channels(self, channels: tuple[str, ...]) -> None:
+        """
+        Supply saved segmentation/tracking labels from the main GUI's inventory.
+        """
+        self._saved_tracking_channels = channels
 
     def refresh_tracking_channels(self) -> None:
         """
@@ -610,7 +562,6 @@ class StepSettingsEditor(QWidget):
                         widget.setCurrentText(resolved)
         self._update_worker_state()
         self._update_mask_request_state()
-        self._update_track_postprocess_state()
         self.value_changed.emit()
 
     def show_advanced_settings(self) -> None:
@@ -683,24 +634,6 @@ class StepSettingsEditor(QWidget):
             if count is not None:
                 count.setEnabled(self._editable and (toggle is None or bool(toggle.value())))
 
-    def _update_track_postprocess_state(self) -> None:
-        """
-        Update track postprocess state.
-        """
-        toggle = self.widgets.get("postprocess.enabled")
-        if toggle is None:
-            return
-        parameters_enabled = (
-            self._editable
-            and bool(toggle.value())
-        )
-        if self._track_postprocess_parameters is not None:
-            self._track_postprocess_parameters.setEnabled(parameters_enabled)
-        for path in TRACK_POSTPROCESS_PARAMETERS:
-            parameter = self.widgets.get(path)
-            if parameter is not None:
-                parameter.setEnabled(parameters_enabled)
-
     def _refresh_enabled_states(self) -> None:
         """
         Refresh enabled states.
@@ -722,7 +655,6 @@ class StepSettingsEditor(QWidget):
                     widget.setEnabled(self._editable and section_enabled)
         self._update_worker_state()
         self._update_mask_request_state()
-        self._update_track_postprocess_state()
 
     def showEvent(self, event: QShowEvent) -> None:
         """

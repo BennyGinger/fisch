@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from scope_io.client import ScopeIO
 from fisch.environment.constant import ARTI_IMG
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import TrackSettings
 from fisch.tasks.common.artifact_results import save_step_result
 from fisch.tasks.common.channel_results import merge_channel_results
@@ -34,6 +34,14 @@ def track(settings: TrackSettings,
         List of one output experiment state. Track step produces a single output artifact.
     """
     try:
+        from fisch.legacy.api import tracking_output_role
+        occupied = exp_state.workdir / step_profile.output_name
+        if occupied.is_file():
+            recorded = ScopeIO.from_path(occupied).reader.metadata.custom_metadata
+            full_rebuild = exp_state.execution_scope is not None and 'convert' in (exp_state.execution_scope.get(exp_state.workdir) or ())
+            if tracking_output_role(recorded) != 'raw' and not full_rebuild:
+                raise ValueError('Tracking output contains repaired or unverified historical masks. '
+                                 'Use Manage files to back up and rebuild before producing raw tracks.')
         mask_reader = load_input_reader(exp_state, step_profile)
         requested_seg_idxs = mask_reader.labels_to_indices(settings.channel_to_track)
         run = resolve_step_run(exp_state, step_profile, settings.overwrite, requested_seg_idxs)
@@ -58,7 +66,6 @@ def track(settings: TrackSettings,
         # Backends receive one channel's time series, never a C dimension.
         # Keep all results in memory until every requested channel succeeds.
         new_results = track_channels(tracker=tracker,
-                                     postprocess_settings=settings.postprocess,
                                      mask_reader=mask_reader,
                                      image_reader=image_reader,
                                      channel_indices=track_idx,

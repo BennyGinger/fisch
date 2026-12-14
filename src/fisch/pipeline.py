@@ -6,17 +6,13 @@ os.environ["TQDM_DISABLE"] = "1" # Silence tqdm progress bars of trackastra pkg
 import logging
 from collections.abc import Callable
 from fisch.integrity.artifacts import ArtifactReport, master_analysis_steps
-from fisch.workflows.planning import (PreflightRequired,
-                                      inspect_preflight as inspect_run,
-                                      require_pipeline_space,
-                                      require_workflow_steps,
-                                      apply_decision,
-                                      require_current_run)
+from fisch.rebuild.api import PreflightRequired, inspect_preflight as inspect_run, apply_pre_run_decision
+from fisch.workflows.planning import require_pipeline_space, require_workflow_steps, require_current_run
 from fisch.integrity.inputs import inspect_raw_inputs, step_input_problems
 from fisch.file_management.api import rebuild_backup_size, retain_rebuild_backups, preserve_replaced_results
-from fisch.workflows.planning.api import replacement_states
+from fisch.rebuild.api import replacement_states, prepare_run
 from fisch.workflows.runtime.interactive.interaction import PipelineInteraction
-from fisch.workflows.planning.api import ProcessingPlan, execution_config, upgrade_execution_config
+from fisch.rebuild.api import RebuildPlan, execution_config, upgrade_execution_config
 from pathlib import Path
 from copy import deepcopy
 from fisch.workflows.runtime.progress import RunProgress, format_run_report
@@ -24,22 +20,20 @@ from fisch.environment.constant import RunTimeMode, WORKFLOW_ORDER, ARTI_IMG_RAW
 from fisch.settings.resolution import apply_overwrite_cascade
 from fisch.workflows.runtime.batch import run_batch_workflow
 from fisch.workflows.runtime.scheduler import run_workflow_scheduler
-from fisch.workflows.experiments import (active_states,
-                                         assemble_experiment_states,
-                                         collect_supported_files,
-                                         discover_saved_states)
+from fisch.workflows.planning.preparation import assemble_experiment_states
+from fisch.run_data.api import discover_saved_states, resolve_run_root
+from fisch.input_selection import active_states, collect_supported_files
 from fisch.environment.log import configure_logging
-from fisch.environment.paths import ensure_metadata_directory, logs_dir, reports_dir
+from fisch.run_data.layout import ensure_metadata_directory, logs_dir, reports_dir
 from fisch.settings.loader import load_settings, save_run_settings
 from fisch.tasks import aggregate_distance_profiles, aggregate_quantification
-from fisch.workflows.experiments.roots import resolve_run_root
 from dataclasses import replace
-from fisch.workflows.definitions.inputs import IMAGE_OUTPUTS
+from fisch.environment.constant import IMAGE_OUTPUTS
 from fisch.workflows.runtime.interactive import (interactive_inputs_requested,
                                                  run_interactive_workflow,
                                                  run_conversion_only)
-from fisch.workflows.artifacts.branch_masks import refresh_branches
-from fisch.workflows.experiments.exclusion import active_raw_files
+from fisch.file_management.geometry import refresh_branches
+from fisch.input_selection import active_raw_files
 
 
 logger = logging.getLogger(__name__)
@@ -57,7 +51,7 @@ def start_pipeline(settings_path: Path | None = None,
                    artifact_decision: Callable[[ArtifactReport], str] | None = None,
                    terminal_progress: bool = True,
                    upgrading: bool = False,
-                   maintenance: ProcessingPlan | None = None,
+                   maintenance: RebuildPlan | None = None,
                    ) -> None:
     # --- load settings ---
     """
@@ -95,6 +89,11 @@ def start_pipeline(settings_path: Path | None = None,
     file_level = rt_settings.get("file_level", "debug")
 
     # --- discover images ---
+    from fisch.input_selection import ensure_ignore_file
+
+    if not convert_only and maintenance is None and not upgrading:
+        require_workflow_steps(user_cfg)
+    ensure_ignore_file(run_dir)
     supported_files = collect_supported_files(run_dir)
     all_supported_files = supported_files
 
@@ -159,7 +158,7 @@ def start_pipeline(settings_path: Path | None = None,
             decision = interaction.decide_artifacts(report)
         else:
             raise PreflightRequired(report)
-        scoped_cfg = apply_decision(scoped_cfg, report, decision)
+        scoped_cfg = apply_pre_run_decision(scoped_cfg, report, decision)
         if decision == "rebuild":
             supported_files = sorted(set(supported_files) | {state.original_image for state in report.states})
             retain_legacy = report.legacy
@@ -173,11 +172,11 @@ def start_pipeline(settings_path: Path | None = None,
     raw_report = None
     if all_supported_files or supported_files:
         labels = effective_cfg.get("convert", {}).get("params", {}).get("channel_labels") or ()
-        raw_files = active_raw_files(sorted(set(all_supported_files) | set(supported_files)),
-                                     discover_saved_states(run_dir),
-                                     )
+        raw_states = discover_saved_states(run_dir)
+        raw_files = active_raw_files(sorted(set(all_supported_files) | set(supported_files)), raw_states)
         raw_report = inspect_raw_inputs(run_dir, raw_files,
                                        channel_labels=[labels] if isinstance(labels, str) else labels,
+                                       states=raw_states,
                                        )
         if effective_cfg.get("convert", {}).get("enabled", False) and raw_report.problems:
             raise ValueError(raw_report.describe())
@@ -193,7 +192,8 @@ def start_pipeline(settings_path: Path | None = None,
 
     # --- build ExperimentState list from saved states + newly discovered raw files ---
     if maintenance is not None:
-        states = [replace(state, execution_scope=maintenance.scope)
+        states = [replace(state, execution_scope=maintenance.scope,
+                          compacted=False if maintenance.fully_rebuilds(state.workdir) else state.compacted)
                   for state in discover_saved_states(run_dir) if state.workdir in maintenance.scope]
         # A conversion reads all series once. Its runner preserves unscheduled
         # siblings and merges newly built arrays into their existing state.
@@ -226,6 +226,12 @@ def start_pipeline(settings_path: Path | None = None,
             image_role = role
     states = [replace(state, artifacts={**state.artifacts, ARTI_IMG: state.artifacts[image_role]})
               if image_role in state.artifacts else state for state in states]
+    from fisch.integrity.inputs.availability import require_available_inputs
+    from fisch.workflows.planning.scope import scope_compacted_processing
+    states = scope_compacted_processing(states)
+    if maintenance is None and (decision == 'rebuild' or getattr(report, 'reconstruction_required', False)):
+        states = prepare_run(run_dir, states, effective_cfg)
+    require_available_inputs(states, effective_cfg)
     overwrite_scope = {state.workdir: tuple(step for step in WORKFLOW_ORDER
                        if effective_cfg.get(step, {}).get('enabled')
                        and effective_cfg[step].get('params', {}).get('overwrite')) for state in report.states}

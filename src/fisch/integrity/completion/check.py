@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from collections.abc import Sequence
 import logging
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.definitions import StepProfile
 
 

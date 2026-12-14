@@ -10,15 +10,20 @@ from numpy.typing import NDArray
 from scipy.ndimage import label
 from scope_io import ScopeIO
 from fisch.environment import constant as cst
-from fisch.workflows.artifacts.paths import image_for
-from fisch.workflows.artifacts.provenance import compatible, require_writable, produced_metadata, input_references
+from fisch.run_data.api import (image_for,
+                                compatible,
+                                produced_metadata,
+                                input_references,
+                                distribution_version,
+                                utc_now,
+                                PipelineMetadata,
+                                )
+from fisch.file_management.guards import require_writable
 from fisch.environment.constant import DIST_PIPELINE, ARRAY_NAME, MASK_TRACK, MASK_TRACK_EDITED, MASK_TRACK_EDITED_FILTERED, TRACK_OVERLAY_PREFIX, StepName
 from fisch.gui.viewer.tracking.centroids import CentroidCache
 from fisch.interaction import FischImageSession
 from fisch.interaction.planes import PlaneState, PlaneStore, disk_copy
 from fisch.tasks.segmentation.local_seg import AddEditBackend, AddEditProposal, DEFAULT_MICROSAM_BACKEND, SplitPredictor, fill_enclosed_mask
-from fisch.workflows.metadata._values import distribution_version, utc_now
-from fisch.workflows.metadata import PipelineMetadata
 from fisch.tasks.roi_mask.artifact import ROI_MASK_ENCODING
 
 
@@ -186,7 +191,9 @@ class TrackingViewerSession:
             self.image_session = (FischImageSession(associated_image)
                                   if associated_image is not None and associated_image.is_file() else None)
             self._started_from_image = False
-        self.read_only = not compatible(self._reader.reader.metadata)
+        self.is_compacted = bool(self._reader.reader.metadata.custom_metadata.get("compaction"))
+        self.read_only = (not compatible(self._reader.reader.metadata)
+                          or self.is_compacted)
         if not self.read_only:
             from fisch.workflows.planning import require_current_source
             try:
@@ -194,7 +201,7 @@ class TrackingViewerSession:
             except ValueError:
                 self.read_only = True
         kind = self._reader.reader.metadata.artifact.artifact_type
-        self.is_tracking = (kind == cst.ARTI_TRACK or self.source_path.name in cst.TRACKING_NAMES)
+        self.is_tracking = (kind in (cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED, cst.ARTI_TRACK_EDITED) or self.source_path.name in cst.TRACKING_NAMES)
         self.is_branch = is_branch
         self._centroid_state = CentroidCache()
         self._split_predictor = SplitPredictor()
@@ -1136,6 +1143,8 @@ class TrackingViewerSession:
         """
         Save the current labels as a downstream-compatible tracking artifact.
         """
+        if self._reader.reader.metadata.custom_metadata.get('compaction'):
+            raise ValueError('Compacted experiments allow analysis only. Rebuild before editing tracks.')
         require_writable(self.source_path)
         if not (self.is_tracking or self.started_from_image):
             raise ValueError("Tracking edits can only be saved from a tracking artifact or image.")
@@ -1172,7 +1181,7 @@ class TrackingViewerSession:
                                                   params=metadata,
                                                   ).to_dict()
         payload = self._reader.build_payload(export_channels=self._channel_labels,
-                                             artifact_type="tracking",
+                                             artifact_type="tracking_edited",
                                              created_by=DIST_PIPELINE,
                                              custom_metadata=produced_metadata(custom_metadata),
                                              ).with_artifact(axes=self._axes)

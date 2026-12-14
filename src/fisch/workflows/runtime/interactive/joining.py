@@ -1,10 +1,11 @@
 """Join prepared experiments with mask and tracking-edit outcomes."""
 
 import logging
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from queue import Empty, Queue
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.runtime.errors import PipelineCancelled
 from fisch.workflows.runtime.interactive.execution import PhaseExecutor
 from fisch.workflows.runtime.interactive.finalization import ExperimentFinalizer
@@ -18,7 +19,7 @@ from fisch.workflows.runtime.progress import WorkflowStage
 
 logger = logging.getLogger(__name__)
 PendingItem = tuple[MaskCollectionRequest,
-                    list[ExperimentState] | None,
+                    list[ExperimentState] | Future[list[ExperimentState]] | None,
                     tuple[TrackEditRequest, ...],]
 
 
@@ -49,6 +50,18 @@ def finalize_ready(pending: dict[Path, PendingItem],
     Finalize every pending experiment whose manual inputs have arrived.
     """
     for key, (request, computed, edit_requests) in list(pending.items()):
+        if isinstance(computed, Future):
+            if not computed.done():
+                continue
+            try:
+                computed = computed.result()
+                edit_requests = tracking_edits.request(computed)
+            except PipelineCancelled:
+                raise
+            except Exception as error:
+                executor.contain_failure(request.experiment_id, WorkflowStage.PROCESS, error)
+                computed, edit_requests = None, ()
+            pending[key] = (request, computed, edit_requests)
         outcome = _mask_outcome(key, request, mask_outcomes, plan, interaction)
         if outcome is None:
             continue
@@ -70,14 +83,21 @@ def start_next_prepared(prepared: Queue[PreparedItem],
                         pending: dict[Path, PendingItem],
                         plan: InteractivePlan, 
                         tracking_edits: TrackingEditCoordinator,
-                        executor: PhaseExecutor
+                        executor: PhaseExecutor,
+                        computation_pool: ThreadPoolExecutor | None = None,
                         ) -> None:
     """
     Run computation for the next prepared image and request editing.
     """
+    if len(pending) >= 5:
+        return
     try:
         state, request = prepared.get(timeout=.1)
     except Empty:
+        return
+    if computation_pool is not None:
+        future = computation_pool.submit(executor.run, [state], plan.computation, WorkflowStage.PROCESS, request.experiment_id)
+        pending[request.image_path] = (request, future, ())
         return
     try:
         computed = executor.run([state], 

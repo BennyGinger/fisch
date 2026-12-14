@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from scope_io.metadata.models import ImageMetadata
 
 
@@ -53,7 +53,7 @@ class ArtifactReport:
         Preserve stale bypassed results without requiring a processing decision.
         """
         from fisch.environment.constant import StepName
-        from fisch.workflows.artifacts import is_branch
+        from fisch.run_data.api import is_branch
 
         analyses_bypassed = {StepName.EXTRACT, StepName.DISTANCE_PROFILE} <= set(self.disabled_steps)
         return tuple(record for record in self.conflicts if record.legacy or (

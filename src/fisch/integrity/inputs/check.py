@@ -6,10 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from fisch.environment.constant import StepName
-from fisch.workflows.experiments import (ExperimentState,
-                                         collect_supported_files,
-                                         discover_saved_states,
-                                         active_raw_files)
+from fisch.run_data.api import ExperimentState, discover_saved_states
+from fisch.input_selection import collect_supported_files, active_raw_files
 from .models import RawInputReport
 from .raw import inspect_raw_inputs
 from .requirements import step_input_problems, workflow_step_problems
@@ -40,8 +38,9 @@ def inspect_inputs(root: Path, config: Mapping[str, Any], *,
     states = discover_saved_states(root) if states is None else states
     conversion = config.get("convert", {}).get("params", {})
     labels = conversion.get("channel_labels") or ()
-    raw = inspect_raw_inputs(root, active_raw_files(collect_supported_files(root), states),
+    raw = inspect_raw_inputs(root, active_raw_files(collect_supported_files(root, states=states), states),
                              channel_labels=[labels] if isinstance(labels, str) else labels,
+                             states=states,
                              )
     selected = conversion.get("export_channels", "all")
     exported = None if selected == "all" else 1 if isinstance(selected, str) else len(selected)

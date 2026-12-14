@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from fisch.legacy import api as legacy
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 import os
@@ -9,7 +10,7 @@ import tempfile
 import pandas as pd
 from pathlib import Path
 import json
-from fisch.workflows.artifacts.provenance import PARQUET_PROVENANCE_KEY
+from fisch.run_data.api import PARQUET_PROVENANCE_KEY
 from fisch.channel_labels.documents import rename_workflow_meta
 from fisch.environment import naming
 
@@ -33,10 +34,7 @@ def atomic_table(data: pd.DataFrame,
         table = pa.Table.from_pandas(data, preserve_index=False)
         metadata = dict(pq.read_schema(path).metadata or {})
         metadata.update(table.schema.metadata or {})
-        if naming.LEGACY_PARQUET_ARTIFACT in metadata:
-            metadata.setdefault(PARQUET_PROVENANCE_KEY, metadata.pop(naming.LEGACY_PARQUET_ARTIFACT))
-        if naming.LEGACY_PARQUET_MEMBERSHIP in metadata:
-            metadata.setdefault(naming.PARQUET_MEMBERSHIP, metadata.pop(naming.LEGACY_PARQUET_MEMBERSHIP))
+        metadata = legacy.translate_parquet_fields(metadata)
         if mapping and PARQUET_PROVENANCE_KEY in metadata:
             payload = json.loads(metadata[PARQUET_PROVENANCE_KEY])
             rename_workflow_meta(payload, mapping, conversion_labels=conversion_labels)

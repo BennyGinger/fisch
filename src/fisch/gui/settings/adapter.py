@@ -12,8 +12,9 @@ from scope_io.metadata.channel_colors import conversion_channel_labels
 
 from fisch.environment.constant import WORKFLOW_ORDER, StepName
 from fisch.workflows.definitions.registry import REGISTRY
-from fisch.settings.loader import SAVED_SETTINGS_NAME, normalize_registration_algorithms, resolve_step_params, run_settings_path, write_settings
+from fisch.settings.loader import SAVED_SETTINGS_NAME, resolve_step_params, run_settings_path, write_settings
 from fisch.settings.models import SegmentSettings
+from fisch.legacy.api import translate_settings
 from fisch.gui.settings.layouts import STEP_LAYOUTS
 
 
@@ -58,11 +59,10 @@ FIELD_LABELS: dict[str, str] = {
 
 FIELD_PATH_LABELS: dict[str, str] = {
     "user_settings.pretrained_model": "Model type",
-    "postprocess.enabled": "Repair masks and tracks (optional, for stationary cells only)",
-    "postprocess.shape_similarity": "Minimum mask consistency (0–1)",
-    "postprocess.minimum_appearances": "Minimum reliable frames",
-    "postprocess.extrapolate_start": "Extend masks to the first frame",
-    "postprocess.extrapolate_end": "Extend masks to the last frame",
+    "shape_similarity": "Minimum mask consistency (0–1)",
+    "minimum_appearances": "Minimum reliable frames",
+    "extrapolate_start": "Extend masks to the first frame",
+    "extrapolate_end": "Extend masks to the last frame",
 }
 
 
@@ -320,33 +320,29 @@ STEP_FIELD_TOOLTIPS: dict[tuple[StepName, str], str] = {
         "Repeat segmentation even when an up-to-date mask artifact already exists."
     ),
     (StepName.SEGMENT, "execution"): (
-        "How experiments are segmented: serially, with threads, or with processes."
+        "Independent persistent model processes, coordinated with Tracking. Serial limits Segmentation to one worker."
     ),
     (StepName.SEGMENT, "workers"): (
-        "Maximum experiment workers. This setting is ignored during serial execution."
+        "Up to three independent model processes by default. Confirmed CUDA memory exhaustion reduces the cap to two, then one, for this run. Serial uses one worker."
     ),
     (StepName.TRACK, "channel_to_track"): (
         "Segmentation channel labels whose masks are linked into tracks."
     ),
-    (StepName.TRACK, "postprocess.enabled"): (
-        "Repair masks for cells that remain in approximately the same position. "
-        "Leave off for migrating cells."
-    ),
-    (StepName.TRACK, "postprocess.shape_similarity"): (
+    (StepName.REPAIR_TRACK, "shape_similarity"): (
         "Minimum Dice similarity between an observed mask and its track's temporal "
         "consensus, expressed as a proportion from 0 to 1. "
         "Also controls identity matching and how much of a reconstructed mask must "
         "survive collisions with other cells. Higher values reject more doubtful masks; "
         "identity matching and reconstruction always require at least 50% IoU."
     ),
-    (StepName.TRACK, "postprocess.minimum_appearances"): (
+    (StepName.REPAIR_TRACK, "minimum_appearances"): (
         "Number of consistent observations needed to keep a track. "
         "Tracks with fewer reliable frames are removed."
     ),
-    (StepName.TRACK, "postprocess.extrapolate_start"): (
+    (StepName.REPAIR_TRACK, "extrapolate_start"): (
         "Copy the first valid mask into preceding frames."
     ),
-    (StepName.TRACK, "postprocess.extrapolate_end"): (
+    (StepName.REPAIR_TRACK, "extrapolate_end"): (
         "Copy the last valid mask into following frames."
     ),
     (StepName.TRACK, "overwrite"): (
@@ -366,10 +362,19 @@ STEP_FIELD_TOOLTIPS: dict[tuple[StepName, str], str] = {
         "Maximum distance in pixels for matching objects in consecutive frames."
     ),
     (StepName.TRACK, "execution"): (
-        "How experiments are tracked: serially, with threads, or with processes."
+        "Tracking uses one GPU worker at a time; CPU Repair is scheduled separately."
     ),
     (StepName.TRACK, "workers"): (
-        "Maximum experiment workers. This setting is ignored during serial execution."
+        "Tracking uses one GPU worker to coordinate GPU ownership with Segmentation."
+    ),
+    (StepName.REPAIR_TRACK, "workers"): (
+        "Maximum independent CPU repair processes, bounded by five and the available CPUs."
+    ),
+    (StepName.REPAIR_TRACK, "execution"): (
+        "Repair runs in independent CPU processes, after raw tracking releases the GPU."
+    ),
+    (StepName.REPAIR_TRACK, "overwrite"): (
+        "Rerun Repair from genuine raw tracking without rerunning Tracking. Repaired masks and downstream results are replaced."
     ),
     (StepName.EXTRACT, "draw_ref_mask"): (
         "Request interactive reference-mask drawing. Existing reference masks are "
@@ -506,8 +511,7 @@ class SettingsAdapter:
         Read a settings document using the current registration field names.
         """
         document = tomlkit.parse(path.read_text(encoding="utf-8"))
-        normalize_registration_algorithms(document)
-        return document
+        return translate_settings(document)
 
     def reset(self) -> None:
         self.document = self._parse(self.template_path)
@@ -732,7 +736,13 @@ class SettingsAdapter:
         return candidate
 
     def save_to_run_dir(self) -> Path:
+        """
+        Initialize input selection and save the canonical run settings.
+        """
+        from fisch.input_selection import ensure_ignore_file
+
         run_dir = Path(self.run_dir).expanduser().resolve()
+        ensure_ignore_file(run_dir)
         return self.save(run_settings_path(run_dir))
 
     def as_mapping(self) -> Mapping[str, Any]:

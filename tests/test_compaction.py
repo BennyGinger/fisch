@@ -1,3 +1,5 @@
+from fisch.legacy import api as legacy
+from fisch.rebuild import api as rebuilding
 import hashlib
 from pathlib import Path
 
@@ -6,13 +8,13 @@ import pytest
 import tifffile
 from scope_io import ScopeIO
 
-from fisch.workflows.planning.compaction import compact_run, plan_compaction
+from fisch.file_management.compaction import compact_run, plan_compaction
 from fisch.file_management.compaction import apply_compaction
-from fisch.environment.paths import experiment_state_path, experiment_backup
+from fisch.run_data.layout import experiment_state_path, experiment_backup
 from fisch.environment import constant as cst
 from fisch.gui.settings import SettingsAdapter
 from fisch.pipeline import start_pipeline
-from fisch.workflows.experiments import discover_saved_states, save_experiment_state
+from fisch.run_data.api import discover_saved_states, save_experiment_state
 
 
 def prepared(tmp_path):
@@ -87,18 +89,27 @@ def test_compact_failure_restores_previous_outputs(tmp_path, monkeypatch):
     assert not discover_saved_states(tmp_path)[0].compacted
 
 
-def test_compacted_run_requires_rebuild_and_keeps_original(tmp_path):
+def test_compacted_run_requires_rebuild_and_keeps_original(tmp_path: Path) -> None:
+    """
+    Allow compacted reuse, but require a reviewed rebuild for actual processing.
+    """
     from fisch.integrity.artifacts import inspect_run
-    from fisch.workflows.planning import apply_decision
+    from fisch.rebuild.api import (apply_decision)
     from fisch.settings.loader import run_config
     state, source, ref = prepared(tmp_path)
     compact_run(tmp_path, choose=lambda report: "continue", confirm=lambda plan: True)
     report = inspect_run(tmp_path, run_config(tmp_path))
-    assert report.conflicts
-    config = apply_decision(run_config(tmp_path), report, "rebuild")
-    assert config[cst.StepName.CONVERT]["params"]["overwrite"]
+    assert not report.conflicts
+    from fisch.integrity.inputs.availability import availability_problems
+    config = run_config(tmp_path)
+    assert not availability_problems(report.states, config)
+    config['convert']['params']['overwrite'] = True
+    assert 'convert' in availability_problems(report.states, config)
     from fisch.settings.loader import run_settings_path
-    start_pipeline(run_settings_path(tmp_path), terminal_progress=False, artifact_decision=lambda report: "rebuild")
+    from fisch.file_management import api as files
+    plan = rebuilding.plan_full_rebuild(tmp_path)
+    assert plan is not None
+    rebuilding.apply(plan, lambda reviewed: start_pipeline(run_settings_path(tmp_path), maintenance=reviewed, terminal_progress=False))
     restored = discover_saved_states(tmp_path)[0]
     assert not restored.compacted
     assert restored.artifact(cst.ARTI_IMG_RAW).is_file()
@@ -119,9 +130,9 @@ def test_compact_rolls_back_after_canonical_was_published(tmp_path, monkeypatch)
 
 def test_legacy_rebuild_preserves_original_results_and_ref_pixels(tmp_path):
     from dataclasses import replace
-    from fisch.workflows.artifacts.provenance import read_metadata
+    from fisch.run_data.api import read_metadata
     from fisch.settings.loader import run_settings_path
-    from fisch.workflows.planning import PreflightRequired
+    from fisch.rebuild.api import (PreflightRequired)
     from scope_io.writers.metadata_update import rewrite_metadata
     state, source, ref = prepared(tmp_path)
     image = state.artifact(cst.ARTI_IMG_RAW)
@@ -142,7 +153,7 @@ def test_legacy_rebuild_preserves_original_results_and_ref_pixels(tmp_path):
 
 def test_rebuild_restores_missing_raw_before_downstream(tmp_path, monkeypatch):
     import importlib
-    from fisch.workflows.artifacts.provenance import read_metadata
+    from fisch.run_data.api import read_metadata
     from fisch.integrity.artifacts import inspect_run
     state, source, ref = prepared(tmp_path)
     raw = state.artifact(cst.ARTI_IMG_RAW)
@@ -164,7 +175,7 @@ def test_rebuild_restores_missing_raw_before_downstream(tmp_path, monkeypatch):
     adapter.set_field_value(cst.StepName.CONVERT, 'channel_labels', ['Red'])
     report = inspect_run(tmp_path, adapter.as_mapping())
     assert report.conflicts
-    from fisch.workflows.planning import preview_rebuild
+    from fisch.rebuild.api import (preview_rebuild)
     assert (str(cst.StepName.CONVERT), raw) in preview_rebuild(report, adapter.as_mapping()).rebuild_outputs
     monkeypatch.setattr(importlib.import_module('fisch.tasks.bg_sub'), 'bg_sub',
                         lambda array, **kwargs: array.astype(np.float32) + .5)
@@ -177,7 +188,7 @@ def test_rebuild_restores_missing_raw_before_downstream(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("accept_preview", [True, False])
 def test_legacy_rebuild_continues_to_compact_in_one_flow(tmp_path, accept_preview):
-    from fisch.workflows.artifacts.provenance import read_metadata
+    from fisch.run_data.api import read_metadata
     from fisch.settings.loader import run_settings_path
     from scope_io.writers.metadata_update import rewrite_metadata
     state, source, ref = prepared(tmp_path)
@@ -191,9 +202,9 @@ def test_legacy_rebuild_continues_to_compact_in_one_flow(tmp_path, accept_previe
     def rebuild(report):
         start_pipeline(run_settings_path(tmp_path), terminal_progress=False,
                        artifact_decision=lambda report: 'rebuild', upgrading=True)
-    from fisch.workflows.planning.relocation import plan_portable_update
+    from fisch.file_management.relocation import plan_portable_update
     from fisch.file_management.relocation import apply_portable_update
-    from fisch.workflows.planning.rebuild import finish_upgrade
+    from fisch.rebuild.api import (finish_upgrade)
     update = plan_portable_update(tmp_path, upgrade=True)
     apply_portable_update(update)
     finish_upgrade(update, lambda: rebuild(None))
@@ -225,19 +236,19 @@ def test_fully_rebuilt_final_is_compacted_without_an_extra_backup(tmp_path: Path
     Rebuild the final image, then compact its new outputs without an extra retained copy.
     """
     from test_file_management import legacy_run, mock_rebuild_processing
-    from fisch.workflows.planning import api as planning
+    from fisch.file_management import api as files
     from fisch.file_management import api
     from fisch.file_management.history import snapshots
     adapter, old, pixels = legacy_run(tmp_path, masks=True)
     mock_rebuild_processing(monkeypatch, adapter)
     adapter.save_to_run_dir()
-    state = api.migrate(planning.plan_migration(tmp_path))[0]
+    state = api.migrate(legacy.plan_migration(tmp_path))[0]
     final = state.artifact(cst.ARTI_IMG)
     assert final.name == cst.ARRAY_BGSUB
     before = final.read_bytes()
     assert not (state.workdir / cst.ARRAY_NAME).exists()
-    plan = planning.plan_full_rebuild(tmp_path)
-    planning.update_downstream(plan, lambda plan: start_pipeline(adapter.save_to_run_dir(), maintenance=plan,
+    plan = rebuilding.plan_full_rebuild(tmp_path)
+    rebuilding.apply(plan, lambda plan: start_pipeline(adapter.save_to_run_dir(), maintenance=plan,
                                                           terminal_progress=False))
     assert final.read_bytes() != before
     backups = snapshots(tmp_path)
@@ -265,7 +276,7 @@ def test_previously_saved_compacted_state_remains_readable(tmp_path: Path) -> No
     """
     import json
     from fisch.integrity.artifacts import inspect_run
-    from fisch.workflows.planning.compaction import can_compact
+    from fisch.file_management.compaction import can_compact
     from fisch.settings.loader import run_config
     prepared(tmp_path)
     compact_run(tmp_path, choose=lambda report: 'continue', confirm=lambda plan: True)

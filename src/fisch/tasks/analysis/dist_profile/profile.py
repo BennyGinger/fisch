@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import DistanceProfileSettings
 from fisch.tasks.analysis.dist_profile.manager import DistanceProfileManager
 from fisch.tasks.common.artifact_results import complete_step_result
@@ -9,7 +9,7 @@ from fisch.tasks.common.preparation import resolve_step_run
 from fisch.tasks.common.table_results import save_parquet
 from fisch.workflows.definitions.models import StepProfile
 from fisch.workflows.runtime.errors import StepExecutionError
-from fisch.workflows.artifacts.provenance import revision_payload
+from fisch.tasks.common.artifact_results import revision_payload
 
 
 logger = logging.getLogger(__name__)

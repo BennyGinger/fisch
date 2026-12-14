@@ -1,6 +1,7 @@
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from pathlib import Path
+from typing import cast
 import numpy as np
 import pytest
 import tifffile
@@ -9,16 +10,16 @@ from scope_io import ScopeIO
 from fisch.environment import constant as cst
 from fisch.gui.main_window.window import FischMainWindow
 from fisch.gui.settings import SettingsAdapter
-from fisch.workflows.experiments import ExperimentState, save_experiment_state, discover_saved_states
+from fisch.run_data.api import ExperimentState, save_experiment_state, discover_saved_states
 
-_APP = None
+_APP: QApplication
 pytestmark = pytest.mark.usefixtures('inline_inspection_dialogs')
 
 
 @pytest.fixture
 def current_window(tmp_path):
     global _APP
-    _APP = QApplication.instance() or QApplication([])
+    _APP = cast(QApplication, QApplication.instance() or QApplication([]))
     group = tmp_path / 'control/image'
     group.mkdir(parents=True)
     source = group / 'image.tif'
@@ -158,7 +159,7 @@ def test_manage_refresh_runs_after_review_and_cancel_preserves_files(current_win
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QDialog, QPushButton
     from fisch.gui.file_management.manager import manage_files
-    from fisch.workflows.artifacts.provenance import read_metadata
+    from fisch.run_data.api import read_metadata
     window, series = current_window
     source = series / cst.ARRAY_RAW
     stamp = read_metadata(source).artifact.created_at
@@ -216,14 +217,14 @@ def test_manage_actions_disable_unavailable_work(current_window: tuple[FischMain
         assert isinstance(dialog, QDialog)
         try:
             buttons = {button.text(): button for button in dialog.findChildren(QPushButton)}
-            assert not buttons['Rebuild results…'].isEnabled()
+            assert not buttons['Rebuild…'].isEnabled()
             assert not buttons['Update paths and condition tags…'].isEnabled()
             assert buttons['Compact experiment…'].isEnabled()
             assert not buttons['🗑 Delete all backups…'].isEnabled()
             assert 'Migrate to FIScH 5…' not in buttons
             notice = dialog.findChild(QLabel, 'file_status_summary')
             assert notice is not None
-            rebuild = buttons['Rebuild results…']
+            rebuild = buttons['Rebuild…']
             assert notice.mapTo(dialog, notice.rect().topRight()).x() < rebuild.mapTo(dialog, rebuild.rect().topLeft()).x()
             rebuild.click()
             assert not previews
@@ -239,13 +240,14 @@ def test_manage_actions_disable_unavailable_work(current_window: tuple[FischMain
 
 def test_loading_stale_results_warns_without_locking_current_format(current_window, tmp_path):
     from PySide6.QtCore import Qt
-    from fisch.workflows.artifacts.provenance import read_metadata
+    from fisch.run_data.api import read_metadata
     from scope_io.writers.metadata_update import rewrite_metadata
-    from fisch.workflows.experiments import discover_saved_states
+    from fisch.run_data.api import discover_saved_states
     from fisch.gui.main_window.run_browser import OUTDATED_COLOR
     window, series = current_window
     state = discover_saved_states(tmp_path)[0]
     raw = state.artifact(cst.ARTI_IMG_RAW)
+    assert raw is not None
     reader = ScopeIO.from_path(raw)
     payload = reader.build_payload(export_channels='all', artifact_type=cst.ARTI_IMG_BGSUB).new_revision([
         {'artifact_path': raw.name, 'created_at': read_metadata(raw).artifact.created_at}])
@@ -264,16 +266,26 @@ def test_loading_stale_results_warns_without_locking_current_format(current_wind
 
 
 @pytest.mark.parametrize('rebuild', [False, True])
-def test_migration_dialog_defaults_to_metadata_only(tmp_path, rebuild):
+def test_migration_dialog_defaults_to_metadata_only(tmp_path: Path, rebuild: bool) -> None:
+    """
+    Wait for preview inspection before interacting with the migration choice.
+    """
     from fisch.file_management.relocation import PortablePlan
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QCheckBox, QDialog
     from fisch.gui.file_management.manager import confirm_migration
     global _APP
-    _APP = QApplication.instance() or QApplication([])
-    def inspect():
-        dialog = _APP.activeModalWidget()
+    _APP = cast(QApplication, QApplication.instance() or QApplication([]))
+    def inspect() -> None:
+        """
+        Allow nested progress dialogs to finish before accepting the review.
+        """
+        dialog = QApplication.activeModalWidget()
+        if not isinstance(dialog, QDialog) or dialog.windowTitle() != 'Review migration to FIScH 5':
+            QTimer.singleShot(10, inspect)
+            return
         checkbox = dialog.findChild(QCheckBox)
+        assert checkbox is not None
         assert not checkbox.isChecked()
         checkbox.setChecked(rebuild)
         dialog.accept()
@@ -288,7 +300,7 @@ def test_manager_migrates_real_legacy_run_without_launching_processing(tmp_path:
     from fisch.gui.file_management.manager import manage_files
     from fisch.integrity.structure import inspect_run_compatibility
     global _APP
-    _APP = QApplication.instance() or QApplication([])
+    _APP = cast(QApplication, QApplication.instance() or QApplication([]))
     adapter, old, pixels = legacy_run(tmp_path)
     calls = []
     monkeypatch.setattr('fisch.gui.file_management.manager.confirm_migration', lambda *args: False)
@@ -340,7 +352,7 @@ def test_manage_files_preserves_legacy_settings_before_migration(tmp_path: Path,
     """
     from test_file_management import legacy_run
     global _APP
-    _APP = QApplication.instance() or QApplication([])
+    _APP = cast(QApplication, QApplication.instance() or QApplication([]))
     adapter, _, _ = legacy_run(tmp_path)
     settings = tmp_path / '.pipeline/settings.toml'
     before = settings.read_bytes()
@@ -378,17 +390,17 @@ def test_optional_migration_rebuild_runs_the_complete_workflow(tmp_path: Path, m
     from PySide6.QtWidgets import QDialog, QPushButton
     from test_file_management import legacy_run, mock_rebuild_processing
     from fisch.gui.file_management.manager import manage_files
-    from fisch.workflows.planning.rebuild import ProcessingPlan
+    from fisch.rebuild.api import (RebuildPlan)
     from fisch.file_management.history import snapshots
     from fisch.integrity.artifacts import inspect_run
     from fisch.settings.loader import load_settings, run_settings_path
     from fisch.pipeline import start_pipeline
     global _APP
-    _APP = QApplication.instance() or QApplication([])
+    _APP = cast(QApplication, QApplication.instance() or QApplication([]))
     adapter, _, pixels = legacy_run(tmp_path)
     mock_rebuild_processing(monkeypatch, adapter)
     adapter.save_to_run_dir()
-    processing: list[ProcessingPlan] = []
+    processing: list[RebuildPlan] = []
     monkeypatch.setattr('fisch.gui.file_management.manager.confirm_migration', lambda *args: True)
 
     def confirm(*args: object, **kwargs: object) -> bool:
@@ -397,7 +409,7 @@ def test_optional_migration_rebuild_runs_the_complete_workflow(tmp_path: Path, m
         """
         pytest.fail('The migration rebuild option must not open a second review dialog.')
 
-    def run(plan: ProcessingPlan) -> None:
+    def run(plan: RebuildPlan) -> None:
         """
         Run the reviewed scope through the same pipeline entry point as GUI/CLI workers.
         """
@@ -419,7 +431,9 @@ def test_optional_migration_rebuild_runs_the_complete_workflow(tmp_path: Path, m
     assert len(processing) == 1
     assert processing[0].action == 'rebuild' and processing[0].scope[state.workdir] == ('convert', 'bg_sub')
     assert state.migration_checkpoint is None
-    np.testing.assert_array_equal(ScopeIO.from_path(state.artifact(cst.ARTI_IMG)).get_array().array, pixels + 1)
+    image = state.artifact(cst.ARTI_IMG)
+    assert image is not None
+    np.testing.assert_array_equal(ScopeIO.from_path(image).get_array().array, pixels + 1)
     assert not inspect_run(tmp_path, load_settings(run_settings_path(tmp_path)), pre_run=False).conflicts
     assert len(snapshots(tmp_path)) == 2
 
@@ -509,7 +523,7 @@ def test_moved_master_tags_warn_and_enable_only_location_update(current_window: 
     from fisch.gui.main_window.run_browser import OUTDATED_COLOR
     from fisch.tasks.analysis.aggregate import save_master_analysis_table
     from fisch.tasks.common.table_results import save_parquet
-    from fisch.workflows.artifacts.provenance import read_metadata
+    from fisch.run_data.api import read_metadata
 
     window, series = current_window
     state = discover_saved_states(tmp_path)[0]
@@ -533,8 +547,8 @@ def test_moved_master_tags_warn_and_enable_only_location_update(current_window: 
     moved.parent.mkdir()
     shutil.move(series.parent, moved)
     window._refresh_run_inventory()
-    assert not window._run_status.outdated
-    assert not window._artifact_report.conflicts
+    assert window._run_status is not None and not window._run_status.outdated
+    assert window._artifact_report is not None and not window._artifact_report.conflicts
     assert window.file_status_label.text() == 'Paths/tags outdated - editable'
     assert OUTDATED_COLOR in window.file_status_label.styleSheet()
     assert 'Update paths and condition tags' in window._file_guidance().next_steps
@@ -552,7 +566,7 @@ def test_moved_master_tags_warn_and_enable_only_location_update(current_window: 
             panel = next(group for group in dialog.findChildren(QGroupBox) if group.objectName() == 'experiment_files')
             buttons = {button.text(): button for button in panel.findChildren(QPushButton)}
             assert len(buttons) == 3
-            assert not buttons['Rebuild results…'].isEnabled()
+            assert not buttons['Rebuild…'].isEnabled()
             assert buttons['Update paths and condition tags…'].isEnabled()
             buttons['Update paths and condition tags…'].click()
         finally:
@@ -574,7 +588,7 @@ def test_outdated_run_offers_one_targeted_rebuild(current_window: tuple[FischMai
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QDialog, QGroupBox, QPushButton
     from fisch.gui.file_management.manager import manage_files
-    from fisch.workflows.artifacts.provenance import read_metadata
+    from fisch.run_data.api import read_metadata
     from scope_io.writers.metadata_update import rewrite_metadata
 
     window, series = current_window
@@ -598,7 +612,7 @@ def test_outdated_run_offers_one_targeted_rebuild(current_window: tuple[FischMai
             panel = next(group for group in dialog.findChildren(QGroupBox) if group.objectName() == 'experiment_files')
             buttons = {button.text(): button for button in panel.findChildren(QPushButton)}
             assert len(buttons) == 3
-            assert buttons['Rebuild outdated results…'].isEnabled()
+            assert buttons['Rebuild…'].isEnabled()
             assert not buttons['Update paths and condition tags…'].isEnabled()
         finally:
             dialog.reject()
@@ -615,7 +629,7 @@ def test_maintenance_failure_reports_the_actual_console_reason(current_window: t
     """
     Show the actual launch validation error rather than a generic file-review instruction.
     """
-    from fisch.workflows.planning.rebuild import ProcessingPlan
+    from fisch.rebuild.api import (RebuildPlan)
 
     window, series = current_window
     steps = (str(cst.StepName.CONVERT),)
@@ -629,7 +643,7 @@ def test_maintenance_failure_reports_the_actual_console_reason(current_window: t
         window._populate_from_adapter()
         steps += (str(cst.StepName.TRACK),)
         expected = 'requires at least 2 frames'
-    plan = ProcessingPlan(Path(window.adapter.run_dir), 'required', {series: steps}, ())
+    plan = RebuildPlan(Path(window.adapter.run_dir), 'required', {series: steps}, ())
     monkeypatch.setattr(window, '_save_settings', lambda: pytest.fail('Blocked maintenance must not save settings.'))
     with pytest.raises(ValueError, match=expected):
         window._run_maintenance_plan(plan)

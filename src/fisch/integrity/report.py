@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from .artifacts import ArtifactRecord, ArtifactReport
     from .completion import RunDecision
     from .inputs import InputReport
+    from .inputs.availability import AvailabilityReport
     from .space import SpaceReport
     from .structure import StructureReport
 
@@ -56,3 +57,4 @@ class RunIntegrityReport:
     artifacts: ArtifactReport | UnavailableInspection | None = None
     space: SpaceReport | UnavailableInspection | None = None
     steps: dict[str, dict[str, StepIntegrityReport]] = field(default_factory=dict)
+    availability: AvailabilityReport | UnavailableInspection | None = None

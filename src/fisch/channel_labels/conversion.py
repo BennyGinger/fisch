@@ -3,14 +3,15 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
+from collections.abc import Sequence
+from fisch.run_data.api import ExperimentState, discover_saved_states, read_metadata
 
 from fisch.channel_labels.discovery import file_fingerprint, inspect_files, files_to_update, validate_labels
 from fisch.channel_labels.documents import labels_in_table, labels_in_workflow_meta
 from fisch.channel_labels.model import LabelPlan
 from fisch.environment import constant as cst
-from fisch.environment.paths import is_internal_path
-from fisch.workflows.experiments import active_states, discover_saved_states
-from fisch.workflows.artifacts.provenance import read_metadata
+from fisch.run_data.layout import is_internal_path
+from fisch.input_selection import active_states
 
 
 @dataclass(frozen=True)
@@ -77,3 +78,21 @@ def prepare_conversion_labels(root: Path, labels: list[str]) -> ConversionLabelU
                          )
     proposed = {index: labels[index] for index in source_labels}
     return ConversionLabelUpdate(combined, proposed, common, changed_acquisitions)
+
+
+def imported_channel_names(states: Sequence[ExperimentState]) -> dict[int, tuple[str, ...]]:
+    """
+    Collect names by original source index, including compacted image fallbacks.
+    """
+    names: dict[int, set[str]] = {}
+    for state in states:
+        if state.excluded:
+            continue
+        path: Path | None = next((candidate for kind in (cst.ARTI_IMG_RAW, cst.ARTI_IMG, cst.ARTI_TRACK_REPAIRED, cst.ARTI_TRACK_EDITED, cst.ARTI_TRACK, cst.ARTI_SEG)
+                                 if (candidate := state.artifact(kind)) is not None and candidate.is_file()), None)
+        if path is None:
+            continue
+        metadata = read_metadata(path).artifact
+        for index, label in zip(metadata.artifact_channel_indices, metadata.channel_labels or []):
+            names.setdefault(index, set()).add(label)
+    return {index: tuple(sorted(values)) for index, values in names.items()}

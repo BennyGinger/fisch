@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from .compatibility import inspect_run_compatibility
 from .locations import LocationReport, inspect_locations
 from .models import RunCompatibility

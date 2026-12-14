@@ -13,7 +13,7 @@ from fisch.tasks.roi_mask.artifact import ROI_MASK_ENCODING, ROI_MASK_VALUE_TABL
 from scipy.ndimage import binary_fill_holes
 from scipy.ndimage import label
 from mask_interpolation import SequenceInterpolator
-from fisch.workflows.artifacts.provenance import require_writable
+from fisch.file_management.guards import require_writable
 from mask_interpolation import fill_missing_masks
 
 

@@ -13,7 +13,7 @@ from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QThread, QTimer, Qt,
 from PySide6.QtGui import QCloseEvent, QKeyEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget
 from fisch.gui.settings.wheel_widgets import FocusWheelComboBox
-from fisch.workflows.artifacts.paths import image_for, first_image
+from fisch.run_data.api import image_for, first_image
 from fisch.environment.constant import IMAGE_NAMES, ARRAY_NAME, StepName
 from fisch.gui.settings import SettingsAdapter
 from fisch.gui.viewer.common.base_window import ImageToolWindow

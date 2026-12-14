@@ -4,7 +4,7 @@ import logging
 from typing import Any
 
 from fisch.environment.constant import StepName, ARTI_QUANTI
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.tasks.analysis.aggregate import save_master_analysis_table
 
 

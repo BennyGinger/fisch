@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from collections.abc import Sequence
-from fisch.workflows.experiments import ExperimentState, active_states, discover_saved_states
+from fisch.run_data.api import ExperimentState, discover_saved_states, compatible, read_metadata
+from fisch.input_selection import active_states
 
 from fisch.environment import constant as cst
-from fisch.environment.paths import is_internal_path
-from fisch.workflows.artifacts import compatible, read_metadata
+from fisch.run_data.layout import is_internal_path
 from .models import RunCompatibility
-from fisch.environment.naming import legacy_paths
+from fisch.legacy.api import legacy_paths
 
 
 def inspect_run_compatibility(root: Path, *, states: Sequence[ExperimentState] | None = None) -> RunCompatibility:

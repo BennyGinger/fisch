@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 
 from fisch.environment.constant import ARTI_QUANTI, StepName
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.tasks.analysis.extraction.aggregate import _save_master_quantification
 
 

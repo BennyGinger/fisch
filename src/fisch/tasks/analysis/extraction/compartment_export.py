@@ -11,7 +11,7 @@ from scope_io import ScopeIO
 from fisch.environment import constant as cst
 from fisch.tasks.analysis.extraction.manager import resolve_extraction_labels
 from fisch.tasks.analysis.manager import project_z
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.definitions.models import StepProfile
 
 

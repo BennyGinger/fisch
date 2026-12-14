@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 from fisch.environment import constant as cst
 from fisch.workflows.definitions.models import StepProfile
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 
 
 IMAGE_OUTPUTS = cst.IMAGE_OUTPUTS
@@ -18,11 +18,13 @@ def quantification_mask_kind(config: Mapping[str, Any]) -> cst.ArtifactType:
     """
     Select the latest included mask producer before looking for any saved files.
     """
+    if config.get(cst.StepName.REPAIR_TRACK, {}).get("enabled"):
+        return cst.ARTI_TRACK_REPAIRED
     if config.get(cst.StepName.TRACK, {}).get("enabled"):
         return cst.ARTI_TRACK
     if config.get(cst.StepName.SEGMENT, {}).get("enabled"):
         return cst.ARTI_SEG
-    raise ValueError("Quantification requires Segmentation or Tracking to be included in the workflow.")
+    raise ValueError("Quantification requires Segmentation, Tracking or Repair tracks to be included in the workflow.")
 
 
 def configured_profile(profile: StepProfile, config: Mapping[str, Any]) -> StepProfile:
@@ -36,6 +38,13 @@ def configured_profile(profile: StepProfile, config: Mapping[str, Any]) -> StepP
             break
         if step in IMAGE_OUTPUTS and config.get(step, {}).get("enabled", False):
             image = IMAGE_OUTPUTS[step]
+    if profile.step_name == cst.StepName.TRACK:
+        return replace(profile, additional_artifacts=(image,),
+                       reuse_tracking_final=bool(config.get('repair_track', {}).get('enabled')
+                                                 and not config.get('repair_track', {}).get('params', {}).get('overwrite', False)))
+    if profile.step_name == cst.StepName.EDIT_TRACK:
+        return replace(profile, input_artifact=(cst.ARTI_TRACK_REPAIRED if config.get(cst.StepName.REPAIR_TRACK, {}).get("enabled") else cst.ARTI_TRACK),
+                       additional_artifacts=(image,))
     if profile.step_name == cst.StepName.EXTRACT:
         return replace(profile, input_artifact=image, input_alternatives=(),
                        additional_artifacts=(quantification_mask_kind(config),),
@@ -54,17 +63,19 @@ def resolve_quantification_mask(state: ExperimentState, profile: StepProfile | N
     """
     Require the configured mask source, with no fallback to bypassed outputs.
     """
-    kinds: tuple[cst.ArtifactType, ...] = tuple(kind for kind in profile.additional_artifacts if kind in (cst.ARTI_TRACK, cst.ARTI_SEG)) if profile else ()
-    if (kinds == (cst.ARTI_TRACK,) and profile is not None and profile.use_tracking_edits
+    kinds: tuple[cst.ArtifactType, ...] = tuple(kind for kind in profile.additional_artifacts if kind in (cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED, cst.ARTI_TRACK_EDITED, cst.ARTI_SEG)) if profile else ()
+    if (kinds in ((cst.ARTI_TRACK,), (cst.ARTI_TRACK_REPAIRED,)) and profile is not None and profile.use_tracking_edits
             and cst.StepName.EDIT_TRACK not in state.completed_steps):
         raise ValueError(f"Quantification requires an accepted Edit tracking result for {state.experiment_id}.")
-    fallback: tuple[cst.ArtifactType, ...] = (cst.ARTI_TRACK, cst.ARTI_SEG)
+    fallback: tuple[cst.ArtifactType, ...] = (cst.ARTI_TRACK_EDITED, cst.ARTI_TRACK_REPAIRED, cst.ARTI_TRACK, cst.ARTI_SEG)
     for kind in kinds or fallback:
         path = state.artifact(kind)
+        if profile is not None and profile.use_tracking_edits and kind in (cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED):
+            path = state.artifact(cst.ARTI_TRACK_EDITED) or path
         if (kind == cst.ARTI_TRACK and profile is not None and not profile.use_tracking_edits
                 and path is not None and (path.name in (cst.MASK_TRACK_EDITED, cst.MASK_TRACK_EDITED_FILTERED)
                                           or (state.compacted and cst.StepName.EDIT_TRACK in state.completed_steps))):
-            path = next((state.workdir / name for name in cst.UNEDITED_TRACKING_NAMES
+            path = next((state.workdir / name for name in (cst.REPAIRED_TRACKING_NAMES if kind == cst.ARTI_TRACK_REPAIRED else cst.RAW_TRACKING_NAMES)
                          if (state.workdir / name).is_file()), state.workdir / cst.MASK_TRACK)
         if path is not None and path.is_file():
             return kind, path
@@ -77,7 +88,9 @@ def resolve_inputs(state: ExperimentState, profile: StepProfile) -> dict[str, Pa
     Resolve required images, object masks and analysis branches from saved state.
     """
     paths: dict[str, Path] = {}
-    for kind in (profile.input_artifact, *profile.input_alternatives):
+    primary = (cst.ARTI_IMG if state.compacted and profile.step_name in (cst.StepName.EXTRACT, cst.StepName.DISTANCE_PROFILE)
+               else profile.input_artifact)
+    for kind in (primary, *profile.input_alternatives):
         path = state.artifact(kind)
         if path is not None and path.is_file():
             paths[kind] = path
@@ -85,7 +98,7 @@ def resolve_inputs(state: ExperimentState, profile: StepProfile) -> dict[str, Pa
     if not paths:
         raise ValueError(f"{profile.step_name}: missing {profile.input_artifact} input for {state.experiment_id}")
     for kind in profile.additional_artifacts:
-        if profile.step_name == cst.StepName.EXTRACT and kind in (cst.ARTI_TRACK, cst.ARTI_SEG):
+        if profile.step_name == cst.StepName.EXTRACT and kind in (cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED, cst.ARTI_TRACK_EDITED, cst.ARTI_SEG):
             continue
         path = state.artifact(kind)
         if path is None or not path.is_file():

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fisch.workflows.planning.api import ProcessingPlan
+from fisch.rebuild.api import RebuildPlan
 from collections.abc import Callable
 from typing import Any
 import logging
@@ -56,7 +56,7 @@ class PipelineWorker(QObject):
                  convert_only: bool = False,
                  force_conversion: bool = False,
                  upgrading: bool = False,
-                 maintenance: ProcessingPlan | None = None,
+                 maintenance: RebuildPlan | None = None,
                  runner: Callable[..., Any] | None = None,
                  ) -> None:
         """

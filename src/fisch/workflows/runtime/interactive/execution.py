@@ -3,9 +3,12 @@
 import logging
 from threading import Event
 from time import monotonic
+from functools import partial
+from fisch.workflows.runtime.resources import ScientificWorkers, uses_scientific_workers
 
 from fisch.workflows.definitions.models import item_runner_for
-from fisch.workflows.experiments import ExperimentState, active_states
+from fisch.run_data.api import ExperimentState
+from fisch.input_selection import active_states
 from fisch.workflows.runtime.errors import PipelineCancelled
 from fisch.workflows.runtime.interactive.interaction import PipelineInteraction
 from fisch.workflows.runtime.progress import RunProgress, StageStatus, WorkflowStage
@@ -23,8 +26,10 @@ class PhaseExecutor:
                  interaction: PipelineInteraction, 
                  progress: RunProgress,
                  stop_event: Event, 
-                 step_delay_seconds: float = 0.0
+                 step_delay_seconds: float = 0.0,
+                 scientific_workers: ScientificWorkers | None = None,
                  ) -> None:
+        self.scientific_workers = scientific_workers
         self.interaction = interaction
         self.progress = progress
         self.stop_event = stop_event
@@ -63,6 +68,8 @@ class PhaseExecutor:
                     name = step.spec.profile.step_name
                     logger.info("Starting %s for %s", name, state.experiment_id)
                     runner = item_runner_for(step.spec)
+                    if self.scientific_workers is not None and uses_scientific_workers(step.spec):
+                        runner = partial(self.scientific_workers.run, runner)
                     outputs = runner(step.settings, state, step.spec.profile)
                     produced.extend(outputs)
                     logger.info("Finished %s for %s", name, state.experiment_id)

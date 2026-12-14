@@ -11,9 +11,9 @@ from fisch.gui.file_preview.models import Action, PreviewFile, PreviewGroup, STE
 from fisch.gui.file_preview.widget import FilePreviewWidget
 
 from fisch.environment import constant as cst
-from fisch.workflows.artifacts.branch_masks import geometry, is_branch
+from fisch.run_data.api import geometry, is_branch
 from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport
-from fisch.workflows.planning import PreflightReport
+from fisch.rebuild.api import PreflightReport
 
 
 Role = Literal["input", "selected", "affected", "conflict", "planned"]

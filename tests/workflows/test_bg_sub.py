@@ -10,7 +10,7 @@ import tifffile
 from scope_io import ScopeIO
 
 from fisch.environment.constant import StepName
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.settings.models import BGSubSettings
 from fisch.tasks.bg_sub import remove_bg
 from fisch.workflows.definitions.registry import REGISTRY
@@ -174,7 +174,7 @@ def test_remove_bg_wraps_reader_errors(monkeypatch, tmp_path: Path) -> None:
 @pytest.fixture(autouse=True)
 def isolate_revision_payload_for_fake_readers(monkeypatch):
     from scope_io.metadata.models import ImageMetadata
-    from fisch.workflows.artifacts.provenance import revision_payload
+    from fisch.tasks.common.artifact_results import revision_payload
     def payload(reader, state, profile, *, export_channels):
         if hasattr(reader, 'build_payload'):
             return revision_payload(reader, state, profile, export_channels=export_channels)

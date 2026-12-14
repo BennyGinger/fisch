@@ -3,25 +3,28 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from fisch.workflows.experiments import ExperimentState, discover_saved_states, save_experiment_state
+from fisch.run_data.api import (ExperimentState,
+                                discover_saved_states,
+                                save_experiment_state,
+                                deserialize_experiment_state,
+                                is_branch,
+                                )
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 from fisch.environment import constant as cst
-from fisch.environment.paths import (BACKUP_DIR_NAME,
-                                     RUN_METADATA_DIR_NAME,
-                                     ACQUISITION_METADATA_DIR_NAME,
-                                     experiment_backup,
-                                     experiment_state_path,
-                                     )
+from fisch.run_data.layout import (BACKUP_DIR_NAME,
+                                   RUN_METADATA_DIR_NAME,
+                                   ACQUISITION_METADATA_DIR_NAME,
+                                   experiment_backup,
+                                   experiment_state_path,
+                                   )
 from fisch.channel_labels.lock import run_write_guard
-from fisch.workflows.experiments.serialization import deserialize_experiment_state
 from fisch.file_management.transactions import FileUpdate
 from fisch.file_management.run_history import RUN_SNAPSHOT_MARKER, restore_run_snapshot
 from fisch.file_management.guards import require_free_space
-from fisch.workflows.artifacts.branch_masks import is_branch
 
 
 @dataclass(frozen=True)
@@ -149,7 +152,7 @@ def restore_history(root: Path, entry: Snapshot) -> ExperimentState | None:
             continue
         name = stored.name
         # Compacted states may retain absent historical stage paths by design.
-        if name in (cst.ARRAY_NAME, cst.MASKS_COMPACTED) or kind in (cst.ARTI_IMG, cst.ARTI_TRACK, cst.ARTI_SEG):
+        if name in (cst.ARRAY_NAME, cst.MASKS_COMPACTED) or kind in (cst.ARTI_IMG, cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED, cst.ARTI_TRACK_EDITED, cst.ARTI_SEG):
             if not any(path.name == name for path in restored_files):
                 raise ValueError(f'Snapshot is incomplete: {name}')
     revision = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')

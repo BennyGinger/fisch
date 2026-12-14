@@ -11,7 +11,8 @@ from scope_io.metadata.models import ImageMetadata
 
 from fisch.environment import constant as cst
 from fisch.tasks.common.artifact_results import save_step_result
-from fisch.workflows.artifacts.paths import image_for, image_input_for
+from fisch.run_data.api import image_for
+from fisch.tasks.common.preview import image_input_for
 from fisch.integrity.artifacts import inspect_run
 from fisch.integrity.artifacts.conflicts import _workflow_order_problem
 from fisch.integrity.artifacts import ArtifactRecord
@@ -25,7 +26,7 @@ def _order(monkeypatch: pytest.MonkeyPatch, preprocess: tuple[cst.StepName, ...]
     Evaluate the constants as a fresh app launch with only WORKFLOW_ORDER edited.
     """
     order = (cst.StepName.CONVERT, *preprocess, cst.StepName.SEGMENT,
-             cst.StepName.TRACK, cst.StepName.EDIT_TRACK,
+             cst.StepName.TRACK, cst.StepName.REPAIR_TRACK, cst.StepName.EDIT_TRACK,
              cst.StepName.DISTANCE_PROFILE, cst.StepName.EXTRACT)
     source = Path(cst.__file__).read_text(encoding='utf-8')
     start = source.index('WORKFLOW_ORDER:')
@@ -109,7 +110,7 @@ def test_portable_results_conflict_after_reorder(tmp_path: Path, monkeypatch: py
     moved = tmp_path / 'moved'
     copytree(root, moved)
     assert not inspect_run(moved, config).blocking_conflicts
-    from fisch.workflows.planning.compaction import plan_compaction
+    from fisch.file_management.compaction import plan_compaction
     from fisch.file_management.compaction import apply_compaction
     compacted = tmp_path / 'compacted'
     copytree(root, compacted)
@@ -140,7 +141,7 @@ def test_tuner_finds_metadata_beside_series(tmp_path: Path, monkeypatch: pytest.
     """
     Find saved series metadata when no run settings file is available.
     """
-    monkeypatch.setattr("fisch.workflows.artifacts.paths.run_settings_path", lambda parent: tmp_path / "absent.toml")
+    monkeypatch.setattr("fisch.tasks.common.preview.run_settings_path", lambda parent: tmp_path / "absent.toml")
     state = _series(tmp_path)[0]
     profile = configured_profile(REGISTRY[cst.StepName.BG_SUB].profile, {'convert': {'enabled': True}, 'bg_sub': {'enabled': True}})
     raw = state.artifact(cst.ARTI_IMG_RAW)

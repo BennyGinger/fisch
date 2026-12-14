@@ -17,6 +17,12 @@ inspection checks files, channel/frame counts and processing history. Large
 folders can take a while; the dialog stays visible while channel metadata and
 controls are populated, then closes when the window is ready.
 
+The status panel's **Channels** and **Frames** describe active inputs across the
+whole run, independently of the browser selection. They refresh after excluding,
+ignoring or re-including inputs. Channels shows saved labels when available,
+otherwise the raw channel count; incompatible counts show `Mixed (1, 2)`, for
+example. Frames shows the exact count or `≥ minimum` for mixed lengths.
+
 A new run may mix fresh inputs and complete portable processed acquisitions.
 If the selected folder has no established run metadata, FIScH first looks for
 the nearest established parent run; if none exists, it uses your selection as a
@@ -93,34 +99,65 @@ reuses completed output. FIScH keeps each preprocessing result independently:
 | Frame-shift | `proc_array_reg.tif` |
 | Background subtraction | `proc_array_bgsub.tif` |
 | Segmentation | `proc_masks_seg.tif` |
-| Tracking | `proc_masks_track.tif` |
+| Tracking (raw) | `proc_masks_track.tif` |
+| Repair tracks | `proc_track_repaired.tif` |
 
 For folder movement and hidden metadata, see [Portable projects](portable_projects.md).
 
-## Exclude experiments after conversion
+## Exclude inputs and experiments
 
-Select one or more folders in the run browser and press **Exclude exps.**
-An acquisition or condition folder covers all converted series beneath it;
-overlapping selections count each experiment once. The action button sits beside
-the browser's **Selected** path display.
+Select files or folders in the run browser and press **Exclude**. FIScH uses the
+appropriate mechanism for each input:
 
-When every selected experiment is excluded, the button becomes **Re-include
-exps.** A mixed selection offers **Exclude exps.**, making the
-whole selection excluded. The action is disabled without a converted-folder
-selection and while the pipeline runs.
+- **Unconverted files/folders:** records ignore rules in `.pipeline/ignore.txt`.
+  Ignored raw inputs do not enter conversion, channel/frame checks or acquisition
+  folder planning. A folder rule covers its descendants, including future inputs.
+- **Converted experiments:** saves the existing portable `excluded` flag in their
+  experiment state. Selecting an acquisition or condition covers its converted
+  series; selecting its original raw file also covers its converted series.
+- **Mixed folders:** excludes the converted experiments and records ignore rules
+  for the remaining unconverted inputs. Converted originals are never hidden by
+  an ignore rule; their existing exclusion flags remain authoritative.
 
-**Exclude others**, beside this button, activates the selected experiments and
-excludes every other converted experiment in the run. This lets you overwrite
-only the selected experiments using the normal pipeline controls. The inclusion
-choices persist until you change them. Both actions require converted experiments;
-fully rebuild migrated checkpoints before changing their inclusion.
+When every selected input is excluded/ignored, the action becomes **Re-include**.
+A mixed selection offers **Exclude**. Files stay on disk and remain inspectable.
+Both actions are disabled while processing; migrated experiment checkpoints need
+full rebuilding before their inclusion can change.
 
-When all experiments outside the selection are excluded, the second button becomes
-**Re-include others**, bringing them back into processing and analysis. A mixed
-set of other experiments offers **Exclude others**. Re-including others leaves
-the selected experiments' inclusion unchanged. The button is disabled when
-the selection already covers every converted experiment. Both buttons use a
-smaller font and update their labels to show the next action.
+**Exclude others** applies the same rules outside the selected files/folders,
+without changing the selected inputs or ignoring their ancestor folders.
+**Re-include others** restores the other inputs when all are excluded/ignored.
+The action is disabled when there are no other inputs. Re-including a child of an
+ignored folder requires re-including that parent folder first: literal ignore
+rules do not support exceptions.
+
+### Presentation files and manual CLI selection
+
+A run can contain presentation images alongside acquisitions. For example,
+select `Representative Images` and press **Exclude** to prevent its TIFF files
+from causing a channel mismatch. To exclude only one TIFF, select that file.
+
+The GUI creates `.pipeline/ignore.txt` when saving canonical run settings; CLI
+pipeline initialization also creates it, even when input inspection blocks the
+run. Merely opening or inspecting a run does not create it. The metadata folder
+is hidden, and the ignore file also receives the Windows hidden attribute.
+
+For CLI use, edit that file manually, putting one path relative to the run folder
+on each line, then retry. Spaces are literal; do not add quotes. Blank lines are
+allowed. There are no wildcard, comment or negation rules:
+
+```text
+Representative Images/
+old analysis/
+HETE/presentation.tif
+```
+
+Remove an entry to restore discovery. A copied or moved whole run retains its
+rules because the paths are relative. Moving just an unconverted input to a new
+run does not carry its ignore rule. Converted experiments carry their portable
+exclusion flags independently. Ignore rules cannot suppress converted artifact
+conflicts or run-level integrity problems. Reset to raw inputs removes run-level
+ignore rules along with `.pipeline`, while leaving ignored presentation files intact.
 
 For multiple selections, the display summarizes the selected folders and covered
 experiments. A single selection shows its path. Long text wraps and takes space
@@ -138,8 +175,7 @@ mean active. Metadata-only legacy migration keeps experiments active; fully
 rebuild migrated checkpoints before changing their inclusion.
 
 Changing inclusion makes existing combined analysis outdated. Use **Manage
-files → Rebuild analysis…** (or the required-results rebuild when individual
-outputs also need work). FIScH regenerates master tables from valid active-series
+files → Rebuild…**. FIScH regenerates master tables from valid active-series
 results and schedules missing or outdated measurements first. Individual results
 are preserved. With no active results, rebuilding removes the old master tables.
 Outdated files appear amber in the browser, including master Parquets and

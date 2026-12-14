@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from fisch.environment.constant import StepName
-from fisch.workflows.experiments import ExperimentState
+from fisch.run_data.api import ExperimentState
 from fisch.workflows.definitions.registry import REGISTRY
 from fisch.integrity.completion import RunDecision, decide_run
 

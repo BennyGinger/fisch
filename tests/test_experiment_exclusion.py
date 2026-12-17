@@ -20,8 +20,8 @@ from fisch.integrity.artifacts import outdated_master_tables
 from fisch.integrity.artifacts import inspect_run
 from fisch.integrity.structure import inspect_run_compatibility
 from fisch.rebuild.api import (apply_decision)
-from fisch.workflows.definitions.models import StepProfile
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.steps.api import StepProfile
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.run_data.api import ExperimentState, discover_saved_states, load_experiment_state, save_experiment_state
 from fisch.workflows.planning.preparation import assemble_experiment_states
 from fisch.input_selection import active_raw_files, selected_experiments, set_excluded

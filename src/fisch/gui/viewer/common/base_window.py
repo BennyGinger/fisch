@@ -61,7 +61,7 @@ class ImageToolWindow(QMainWindow):
         """
         if self._source_path is None:
             return False
-        from fisch.workflows.planning import require_current_source
+        from fisch.file_management.guards import require_current_source
         source = self._source_path
         try:
             run_file_task(lambda: require_current_source(source), self,

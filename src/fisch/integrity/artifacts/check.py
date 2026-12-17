@@ -13,7 +13,7 @@ from fisch.integrity.artifacts.models import ArtifactRecord, ArtifactReport
 from fisch.integrity.inputs import RawInputReport, inspect_raw_inputs
 from fisch.integrity.artifacts.tables import masters_with_outdated_inputs, outdated_master_tables
 from fisch.integrity.artifacts.impact import downstream_steps, overwrite_steps, rebuild_sources
-from fisch.run_data.api import ExperimentState, discover_saved_states
+from fisch.run_data.api import RunInventory, ExperimentState, discover_saved_states
 from fisch.input_selection import active_states, collect_supported_files, active_raw_files
 from .inventory import _collect_records, _missing_input_records
 from .conflicts import _propagate_conflicts
@@ -23,6 +23,9 @@ def inspect_run(root: Path, config: Mapping[str, Any], *,
                 pre_run: bool = True,
                 states: Sequence[ExperimentState] | None = None,
                 raw_report: RawInputReport | None = None,
+                inventory: RunInventory | None = None,
+                previous: ArtifactReport | None = None,
+                affected_folders: set[Path] | None = None,
                 ) -> ArtifactReport:
     """
     Inspect saved artifacts and describe conflicts and possible rebuilds.
@@ -38,7 +41,7 @@ def inspect_run(root: Path, config: Mapping[str, Any], *,
     conversion = config.get('convert', {})
     if conversion.get('enabled') and not conversion.get('params', {}).get('channel_labels'):
         raw = (raw_report if raw_report is not None else
-               inspect_raw_inputs(root, active_raw_files(collect_supported_files(root, states=states), states), states=states))
+               inspect_raw_inputs(root, active_raw_files(collect_supported_files(root, states=states, inventory=inventory), states), states=states))
         config = deepcopy(dict(config))
         config['convert'].setdefault('params', {})['source_channel_colors'] = raw.expected_channel_colors
     states_by_directory: dict[Path, ExperimentState] = {}
@@ -50,9 +53,10 @@ def inspect_run(root: Path, config: Mapping[str, Any], *,
     if not pre_run:
         outdated = tuple(path for path in outdated if path.is_file())
 
-    records = _collect_records(root, states, states_by_directory, pre_run=pre_run)
+    records = _collect_records(root, states, states_by_directory, pre_run=pre_run, inventory=inventory,
+                               previous=previous, affected_folders=affected_folders)
     records.extend(_missing_input_records(states, config, pre_run=pre_run))
-    records = _propagate_conflicts(records, states_by_directory, config, pre_run=pre_run)
+    records = _propagate_conflicts(records, states_by_directory, config, pre_run=pre_run, affected_folders=affected_folders)
     report = _build_report(records, states, config, pre_run=pre_run)
     affected_masters = masters_with_outdated_inputs(root, records, overwritten=report.overwritten)
     outdated = tuple(dict.fromkeys((*outdated, *affected_masters)))

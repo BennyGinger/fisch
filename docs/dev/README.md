@@ -28,8 +28,12 @@ reference material. These describe existing functionality, not unfinished work.
 
 ## Open implementation plans
 
-- [Run-data/domain extraction](Refactor_domains.md): canonical state/provenance/layout API,
-  ownership of split helpers, import boundaries and staged validation.
+- [Incremental integrity and GUI Sync](incremental_integrity_and_gui_sync_plan.md):
+  shared file facts, process-local inspection reuse, internal change notifications
+  and responsive GUI status updates, with staged validation.
+
+- [Domain refactoring](Refactor_domains.md): run-data extraction, shared step contracts,
+  processing input resolution and runtime separation, with ownership and validation records.
 
 
 - [Legacy domain consolidation](legacy_domain_consolidation_plan.md): public recognition,

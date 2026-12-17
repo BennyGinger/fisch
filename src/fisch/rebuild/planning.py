@@ -12,12 +12,12 @@ from fisch.environment import constant as cst
 from fisch.workflows.planning.space import require_processing_space
 from fisch.run_data.layout import experiment_state_path
 from fisch.settings.loader import run_config, run_settings_path
-from fisch.workflows.definitions.inputs import configured_profile
+from fisch.workflows.planning.api import configured_profile
 from fisch.integrity.artifacts import inspect_run
 from .decisions import include_master_analysis, apply_decision
 from fisch.integrity.artifacts import ArtifactReport
 from copy import deepcopy
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.steps.api import DEFINITIONS
 from fisch.file_management import api as files
 from .models import RebuildPlan
 from fisch.integrity.api import inspect_run as inspect_integrity
@@ -112,7 +112,7 @@ def _rebuildable_steps() -> tuple[cst.StepName, ...]:
     """
     Limit automatic reconstruction to available numerical steps, preserving workflow order.
     """
-    return tuple(step for step in cst.WORKFLOW_ORDER if step in REGISTRY and not REGISTRY[step].is_interactive)
+    return tuple(step for step in cst.WORKFLOW_ORDER if step in DEFINITIONS and not DEFINITIONS[step].is_interactive)
 
 
 def _full_rebuild_steps(state: ExperimentState,
@@ -122,28 +122,28 @@ def _full_rebuild_steps(state: ExperimentState,
     """
     Include previous results, enabled work and the producers needed to rebuild them.
     """
-    unavailable = {str(step) for step in state.completed_steps if step not in REGISTRY}
+    unavailable = {str(step) for step in state.completed_steps if step not in DEFINITIONS}
     unavailable.update(str(step) for step in cst.WORKFLOW_ORDER
-                       if step not in REGISTRY and config.get(step, {}).get('enabled'))
+                       if step not in DEFINITIONS and config.get(step, {}).get('enabled'))
     if unavailable:
         raise ValueError('Cannot complete rebuilding: processing steps are unavailable in this version: '
                          + ', '.join(sorted(unavailable))
                          + '. Rebuilding must stop before these steps. Existing results have not been changed.')
     steps: set[str] = {cst.StepName.CONVERT}
     for step in _rebuildable_steps():
-        profile = REGISTRY[step].profile
+        profile = DEFINITIONS[step].profile
         output = state.artifact(profile.output_artifact)
         existing = output is not None and (output in available if available is not None else output.is_file())
         if step in state.completed_steps or config.get(step, {}).get('enabled') or existing:
             steps.add(step)
     if cst.StepName.EXTRACT in steps and not steps.intersection({cst.StepName.SEGMENT, cst.StepName.TRACK, cst.StepName.REPAIR_TRACK}):
         steps.add(cst.StepName.SEGMENT)
-    producers = {REGISTRY[name].profile.output_artifact: name for name in _rebuildable_steps()}
+    producers = {DEFINITIONS[name].profile.output_artifact: name for name in _rebuildable_steps()}
     while True:
         enabled = {str(step): {'enabled': step in steps} for step in cst.WORKFLOW_ORDER}
         required = set(steps)
         for step in steps:
-            profile = configured_profile(REGISTRY[step].profile, enabled)
+            profile = configured_profile(DEFINITIONS[step].profile, enabled)
             required.update(producers[kind] for kind in (profile.input_artifact, *profile.additional_artifacts)
                             if kind in producers)
         if required == steps:
@@ -272,14 +272,14 @@ def _required_inputs(state: ExperimentState, steps: Sequence[str], config: Mappi
     Expand only unavailable or inconsistent prerequisites of the reviewed outputs.
     """
     needed = set(steps)
-    producers = {spec.profile.output_artifact: name for name, spec in REGISTRY.items() if not spec.is_interactive}
+    producers = {spec.profile.output_artifact: name for name, spec in DEFINITIONS.items() if not spec.is_interactive}
     pending = list(steps)
     while pending:
         step = pending.pop()
         enabled = deepcopy(dict(config))
         for name in needed:
             enabled.setdefault(name, {})['enabled'] = True
-        profile = configured_profile(REGISTRY[step].profile, enabled)
+        profile = configured_profile(DEFINITIONS[step].profile, enabled)
         for kind in (profile.input_artifact, *profile.additional_artifacts):
             path = state.artifact(kind)
             if path is not None and path.is_file() and path not in stale:
@@ -330,7 +330,7 @@ def execution_config(config: Mapping[str, Any], plan: RebuildPlan) -> dict[str, 
                 # Quantification alone may reuse accepted manual masks. A new
                 # Tracking result must never revive the old editing interaction.
                 if (producer == cst.StepName.TRACK and producer not in steps
-                        and cst.StepName.EDIT_TRACK in REGISTRY
+                        and cst.StepName.EDIT_TRACK in DEFINITIONS
                         and config.get(cst.StepName.EDIT_TRACK, {}).get('enabled')):
                     entry = result[cst.StepName.EDIT_TRACK]
                     entry['enabled'] = True
@@ -360,7 +360,7 @@ def replacement_states(states: Sequence[ExperimentState], scope: Mapping[Path, S
     Select experiments whose scheduled numerical outputs will replace existing files.
     """
     return [state for state in states if any(
-        (path := state.artifact(REGISTRY[step].profile.output_artifact)) is not None and path.is_file()
+        (path := state.artifact(DEFINITIONS[step].profile.output_artifact)) is not None and path.is_file()
         for step in scope.get(state.workdir, ()))]
 
 

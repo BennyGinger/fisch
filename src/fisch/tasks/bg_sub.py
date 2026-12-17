@@ -10,7 +10,7 @@ from fisch.run_data.api import ExperimentState
 from fisch.settings.models import BGSubSettings
 from fisch.tasks.common.artifact_results import save_step_result
 from fisch.tasks.common.preparation import load_input_reader, resolve_step_run
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 from fisch.workflows.runtime.errors import StepExecutionError
 
 

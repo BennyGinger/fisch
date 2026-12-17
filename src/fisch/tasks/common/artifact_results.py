@@ -5,13 +5,13 @@ from copy import deepcopy
 from dataclasses import replace
 from scope_io.metadata.models import ImageMetadata
 from fisch.environment import constant as cst
-from fisch.workflows.definitions.inputs import resolve_inputs
+from fisch.tasks.api import resolve_inputs
 from fisch.run_data.api import produced_metadata, input_references, ExperimentState, save_experiment_state
 import logging
 import numpy as np
 from pathlib import Path
 from scope_io.client import ScopeIO
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 
 
 logger = logging.getLogger(__name__)

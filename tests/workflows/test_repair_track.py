@@ -13,8 +13,10 @@ from fisch.settings.models import ConvertSettings, RepairTrackSettings
 from fisch.tasks.convert import convert
 from fisch.tasks.tracking.repair import repair_track
 from fisch.tasks.tracking.static_masks import process_static_masks
-from fisch.workflows.definitions import DEFINITIONS, configured_profile, resolve_inputs
-from fisch.workflows.definitions.inputs import quantification_mask_kind
+from fisch.steps.api import DEFINITIONS
+from fisch.workflows.planning.api import configured_profile
+from fisch.tasks.api import resolve_inputs
+from fisch.workflows.planning.api import quantification_mask_kind
 from fisch.run_data.api import ExperimentState, save_experiment_state
 
 

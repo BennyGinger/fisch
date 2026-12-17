@@ -140,6 +140,6 @@ def test_legacy_api_import_does_not_load_numerical_runners() -> None:
     """
     Keep recognition available before loading the pipeline or its task registry.
     """
-    program = "import sys,json; import fisch.legacy.api; print(json.dumps([name for name in sys.modules if name.startswith('fisch.tasks.') or name == 'fisch.workflows.definitions.registry']))"
+    program = "import sys,json; import fisch.legacy.api; print(json.dumps([name for name in sys.modules if name.startswith('fisch.tasks.') or name == 'fisch.workflows.runtime.steps.registry']))"
     result = subprocess.run([sys.executable, '-c', program], check=True, capture_output=True, text=True)
     assert json.loads(result.stdout) == []

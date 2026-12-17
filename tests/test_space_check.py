@@ -18,7 +18,7 @@ from fisch.tasks.common.preparation import resolve_step_run
 from fisch.integrity.space import check as space
 from fisch.workflows.planning import space as space_guards
 from fisch.workflows.planning.space import require_pipeline_space
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.run_data.api import ExperimentState
 from fisch.file_management import api as files
 from fisch.file_management import api

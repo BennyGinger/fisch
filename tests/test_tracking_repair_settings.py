@@ -9,7 +9,7 @@ from fisch.environment import constant as cst
 from fisch.legacy.api import translate_settings, tracking_output_role
 from fisch.settings.loader import load_settings
 from fisch.settings.models import RepairTrackSettings, TrackSettings
-from fisch.workflows.definitions import DEFINITIONS
+from fisch.steps.api import DEFINITIONS
 
 
 @pytest.mark.parametrize('track_enabled,repair_enabled,expected', [(True, True, True), (False, True, False), (True, False, False)])

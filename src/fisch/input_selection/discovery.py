@@ -12,7 +12,7 @@ from fisch.run_data.layout import INTERNAL_DIR_NAMES
 from .ignore import is_ignored, load_ignored_paths
 
 if TYPE_CHECKING:
-    from fisch.run_data.api import ExperimentState
+    from fisch.run_data.api import ExperimentState, RunInventory
 
 
 logger = logging.getLogger(__name__)
@@ -34,6 +34,7 @@ def filter_ignored(root: Path, paths: Iterable[Path], *, states: Sequence[Experi
 
 def collect_supported_files(directory: Path, *, include_ignored: bool = False,
                             states: Sequence[ExperimentState] | None = None,
+                            inventory: RunInventory | None = None,
                             ) -> list[Path]:
     """
     Discover supported inputs, filtering ignored fresh files before metadata inspection.
@@ -41,10 +42,11 @@ def collect_supported_files(directory: Path, *, include_ignored: bool = False,
     prefixes = tuple(EXCLUDED_PREFIXES)
     extensions = {extension.lower() for extension in SUPPORTED_EXTENSIONS}
     supported_files: set[Path] = set()
-    for path in directory.rglob("*"):
+    candidates = directory.rglob("*") if inventory is None else (path for path in inventory.files if path.is_relative_to(directory))
+    for path in candidates:
         if any(part in INTERNAL_DIR_NAMES for part in path.relative_to(directory).parts):
             continue
-        if not path.is_file():
+        if inventory is None and not path.is_file():
             continue
         if path.name.startswith(prefixes):
             continue

@@ -9,7 +9,8 @@ from pathlib import Path
 
 from fisch.environment import constant as cst
 from fisch.integrity.artifacts import ArtifactRecord, ArtifactReport, downstream_steps, rebuild_sources
-from fisch.workflows.definitions import configured_profile, DEFINITIONS
+from fisch.workflows.planning.api import configured_profile
+from fisch.steps.api import DEFINITIONS
 from fisch.run_data.api import ExperimentState
 from fisch.workflows.runtime.errors import PipelineCancelled
 

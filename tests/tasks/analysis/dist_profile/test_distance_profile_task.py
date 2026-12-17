@@ -12,7 +12,7 @@ from fisch.environment.constant import (
 from fisch.run_data.api import ExperimentState
 from fisch.settings.models import DistanceProfileSettings
 from fisch.tasks.analysis.dist_profile.profile import run_distance_profile
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 
 
 def test_distance_profile_task_saves_and_registers_artifact(

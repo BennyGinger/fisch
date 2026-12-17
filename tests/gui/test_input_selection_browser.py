@@ -15,7 +15,7 @@ from fisch.gui.settings import SettingsAdapter
 from fisch.input_selection import load_ignored_paths
 from fisch.settings.models import ConvertSettings
 from fisch.tasks.convert import convert
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.run_data.api import ExperimentState, discover_saved_states
 
 

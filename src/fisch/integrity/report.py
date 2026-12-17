@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from fisch.run_data.api import RunInventory
     from .artifacts import ArtifactRecord, ArtifactReport
     from .completion import RunDecision
     from .inputs import InputReport
@@ -58,3 +59,5 @@ class RunIntegrityReport:
     space: SpaceReport | UnavailableInspection | None = None
     steps: dict[str, dict[str, StepIntegrityReport]] = field(default_factory=dict)
     availability: AvailabilityReport | UnavailableInspection | None = None
+
+    inventory: RunInventory | UnavailableInspection | None = None

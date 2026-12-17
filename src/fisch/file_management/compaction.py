@@ -44,8 +44,9 @@ def plan_compaction(root: Path, *, conflicts_accepted: bool = False) -> Compacti
     if not states:
         raise ValueError("No saved experiments were found. Convert and process the run first.")
     config = run_config(root)
-    from fisch.workflows.definitions import configured_profile, DEFINITIONS
-    from fisch.workflows.definitions.inputs import resolve_quantification_mask
+    from fisch.workflows.planning.api import configured_profile
+    from fisch.steps.api import DEFINITIONS
+    from fisch.tasks.api import resolve_quantification_mask
     for state in states:
         if state.compacted:
             continue

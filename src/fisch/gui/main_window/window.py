@@ -22,7 +22,7 @@ from PySide6.QtCore import QEventLoop, QMimeData, Qt, QThread, QTimer, Signal, S
 from PySide6.QtGui import QColor, QCloseEvent, QDragEnterEvent, QDragMoveEvent, QDropEvent, QShowEvent, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy, QSplitter, QStackedWidget, QTabWidget, QVBoxLayout, QWidget
 from fisch.environment import constant as cst
-from fisch.run_data.api import distribution_version, first_image, resolve_run_root
+from fisch.run_data.api import distribution_version, resolve_run_root
 from fisch.workflows.runtime.progress import RunProgress, StageStatus, WorkflowStage
 from fisch.gui.settings import STEP_LAYOUTS, RuntimeSettingsEditor, SettingsAdapter, StepSettingsEditor
 from fisch.gui.settings.editor import WORKFLOW_INCLUSION_TOOLTIP
@@ -33,7 +33,6 @@ from fisch.gui.file_management.guidance import FileGuidance, file_guidance
 from fisch.gui.file_management.tasks import run_file_task
 from fisch.file_management.api import reset_run
 from fisch.workflows.runtime.progress.outcome import RunResult, summarize_run
-from fisch.integrity.space import file_bytes
 from fisch.gui.main_window.run_browser import COMPATIBLE_COLOR, OUTDATED_COLOR, RunDirectoryBrowser
 from fisch.gui.main_window.logging import LogEmitter, QtLogHandler
 from fisch.gui.main_window.pipeline_worker import PipelineWorker
@@ -41,16 +40,17 @@ from fisch.gui.main_window.emergency_stop import terminate_application
 from fisch.gui.main_window.stop_dialog import QUIT_STYLE, confirm_stop
 from fisch.gui.viewer.common.tuner_actions import CLOSE_WINDOW_STYLE
 from fisch.gui.main_window.progress_display import PipelineProgressWidget
-from fisch.gui.main_window.inspection import RunInspection
+from fisch.gui.main_window.inspection import RunInspection, inspect_run_inventory
+from fisch.gui.main_window.inspection_controller import InspectionController
+from fisch.integrity.api import InspectionSession
 from fisch.settings.models import BGSubSettings, RegisterChannelSettings, RegisterTimeSettings, SegmentSettings
 from fisch.settings.registration import resolve_registration_plan
 from fisch.settings.loader import run_settings_path, write_settings
 import tomlkit
-from fisch.input_selection import (active_raw_files, collect_supported_files, load_ignored_paths,
+from fisch.input_selection import (active_raw_files, collect_supported_files,
                                    selected_experiments, set_excluded, set_ignored)
 from fisch.gui.artifact_decisions import choose_artifacts
 from fisch.integrity.structure import inspect_run_compatibility
-from scope_io import ScopeIO
 from fisch.gui.theme import PREVIEW_BUTTON_STYLE
 from fisch.gui.parquet import open_parquet
 from fisch.gui.segmentation_models.loader import model_options_loader
@@ -59,12 +59,10 @@ from fisch.workflows.runtime.errors import PipelineCancelled
 from fisch.channel_labels import rename_settings_document
 from fisch.channel_labels import apply_labels, files_to_update
 from fisch.channel_labels.conversion import prepare_conversion_labels
-from fisch.channel_labels import imported_channel_names
 from fisch.integrity.inputs import needs_conversion
 from fisch.rebuild.api import execution_config
 from fisch.workflows.runtime.scheduler.planning import resolve_runtime_steps
-from fisch.rebuild.api import inspect_preflight as inspect_run
-from fisch.integrity.structure import LocationReport, inspect_locations
+from fisch.integrity.structure import LocationReport
 
 
 _PHASE_STEPS = (
@@ -121,6 +119,19 @@ class FischMainWindow(QMainWindow):
         self._artifact_report = None
         self._location_report = LocationReport()
         self._file_channel_cache = {}
+        self._inspection_session: InspectionSession | None = None
+        self._last_inspection: RunInspection | None = None
+        self._inspection_config: dict[str, Any] = {}
+        self._requested_inspection_config: dict[str, Any] = {}
+        self._cached_availability: dict[str, str] = {}
+        self._cached_activation: dict[str, str] = {}
+        self._saved_mask_channels: tuple[str, ...] = ()
+        self._pending_artifact_paths: set[Path] = set()
+        self._pending_full_reconciliation = False
+        self._inspection_error = ''
+        self._missing_intermediate = False
+        self._inspecting_modal = False
+        self._inspection_busy = False
         self._raw_input_report: RawInputReport | None = None
         self._last_channel_label_warning = ""
         self._last_raw_channel_warning: tuple[str, str] | None = None
@@ -130,6 +141,7 @@ class FischMainWindow(QMainWindow):
         self._converted_settings: dict | None = None
         self._pending_conversion: dict | None = None
         self._advance_after_conversion = False
+        self._post_conversion_advance = False
         self._conversion_run = False
         self._last_run_succeeded = False
         self._next_artifact_decision = None
@@ -153,6 +165,11 @@ class FischMainWindow(QMainWindow):
         self.setAcceptDrops(True)
         self.resize(1200, 850)
         self._build_ui()
+        self._inspection_controller = InspectionController(self)
+        self._inspection_controller.ready.connect(self._inspection_ready)
+        self._inspection_controller.failed.connect(self._inspection_failed)
+        self._inspection_controller.busy_changed.connect(self._inspection_busy_changed)
+        self.run_browser.files_changed.connect(self._external_files_changed)
         self._populate_from_adapter(inspect_with_progress=True)
         loader = model_options_loader()
         loader.ready.connect(self._segmentation_models_ready)
@@ -270,6 +287,17 @@ class FischMainWindow(QMainWindow):
             "If no report exists, show how to create one.")
         self.report_button.clicked.connect(self._open_latest_report)
         self.run_browser.title_layout.addWidget(self.report_button)
+        self.sync_button = QPushButton('Sync')
+        self.sync_button.setObjectName('sync_integrity_button')
+        self.sync_button.setFont(report_font)
+        self.sync_button.setStyleSheet(self.report_button.styleSheet())
+        self.sync_button.setAccessibleName('Sync run status')
+        self.sync_button.setToolTip('Refresh run files, channels, frame counts and file status after changes. Runs in the background.')
+        self.sync_button.clicked.connect(self._sync_run_status)
+        width = max(self.report_button.sizeHint().width(), self.sync_button.sizeHint().width())
+        self.report_button.setFixedWidth(width)
+        self.sync_button.setFixedWidth(width)
+        self.run_browser.title_layout.addWidget(self.sync_button)
         browser_panels = QWidget()
         browser_layout = QVBoxLayout(browser_panels)
         browser_layout.setContentsMargins(0, 0, 0, 0)
@@ -585,16 +613,7 @@ class FischMainWindow(QMainWindow):
         """
         Propagate export and segmentation selections through dependent GUI controls.
         """
-        from fisch.run_data.api import inspect_header
-        saved_channels: set[str] = set()
-        if self._run_status is not None and not self._run_status.outdated:
-            for state in self._run_status.states:
-                if state.excluded:
-                    continue
-                for kind in (cst.ARTI_SEG, cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED):
-                    path = state.artifact(kind)
-                    if path is not None and path.is_file():
-                        saved_channels.update(inspect_header(path)[1])
+        saved_channels = self._saved_mask_channels
         tracking_editor = self._editors.get(cst.StepName.TRACK)
         if tracking_editor is not None:
             tracking_editor.set_tracking_source_channels(tuple(sorted(saved_channels)))
@@ -958,10 +977,10 @@ class FischMainWindow(QMainWindow):
         prepared = False
         if root is not None and root.is_dir():
             try:
-                if not self._running and self._run_status is not None and self._run_status.root == root.resolve():
+                if self._run_status is not None and self._run_status.root == root.resolve():
                     prepared = any(path.name in cst.IMAGE_NAMES and path.is_file() for path in self._run_status.files)
                 else:
-                    prepared = first_image(root) is not None
+                    prepared = False
             except OSError:
                 prepared = False
         self._prepared_available = prepared
@@ -1183,6 +1202,7 @@ class FischMainWindow(QMainWindow):
         if value.strip():
             return
         self.adapter.run_dir = ""
+        self._refresh_run_inventory()
         self._refresh_raw_inputs(None)
         self._refresh_protocol_buttons()
         self.run_browser.set_root("")
@@ -1198,6 +1218,7 @@ class FischMainWindow(QMainWindow):
         if not raw_directory:
             self.run_dir_edit.clear()
             self.adapter.run_dir = ""
+            self._refresh_run_inventory()
             self._refresh_raw_inputs(None)
             self.run_browser.set_root("")
             self._refresh_report_button()
@@ -1474,6 +1495,7 @@ class FischMainWindow(QMainWindow):
         worker.mask_input_complete.connect(self._mask_input_complete)
         worker.cancelled.connect(self._pipeline_cancelled)
         worker.cancelled.connect(thread.quit)
+        worker.artifacts_changed.connect(self._artifacts_changed)
         worker.finished.connect(self._pipeline_finished)
         worker.failed.connect(self._pipeline_failed)
         worker.finished.connect(thread.quit)
@@ -1500,57 +1522,163 @@ class FischMainWindow(QMainWindow):
             self._next_artifact_decision = None
             worker.interaction.decisions.put(decision)
 
-    @staticmethod
-    def _inspect_run_inventory(root: Path | None,
-                               config: Mapping[str, Any],
-                               ) -> RunInspection:
+    def _inspection_session_for(self, root: Path) -> InspectionSession:
         """
-        Read inventory and source metadata without accessing GUI objects.
+        Start a fresh cache when selecting a different run.
+        """
+        root = root.expanduser().resolve()
+        if self._inspection_session is None or self._inspection_session.root != root:
+            self._inspection_controller.cancel_pending()
+            self._inspection_session = InspectionSession(root)
+            self._last_inspection = None
+            self._inspection_config = {}
+            self._requested_inspection_config = {}
+            self._pending_artifact_paths.clear()
+            self._pending_full_reconciliation = False
+        return self._inspection_session
+
+    def _inspect_run_inventory(self, root: Path | None, config: Mapping[str, Any]) -> RunInspection:
+        """
+        Prepare one explicit baseline through shared domain APIs in the file worker.
         """
         if root is None or not root.is_dir():
             return RunInspection()
-        status = inspect_run_compatibility(root)
-        size = file_bytes(root.rglob('*'))
-        raw_files = collect_supported_files(root, include_ignored=True)
-        raw = inspect_raw_inputs(root, active_raw_files(raw_files, status.states), states=status.states)
-        artifacts = inspect_run(root, config, pre_run=False) if not status.outdated else None
-        locations = inspect_locations(root, status.states) if not status.outdated else LocationReport()
-        images: dict[Path, Path] = {}
-        for path in status.files:
-            if path.name in cst.IMAGE_NAMES and (path.parent not in images or path.name == cst.ARRAY_RAW):
-                images[path.parent] = path
-        channels: dict[Path, tuple[str, ...]] = {}
-        for path in images.values():
-            try:
-                channels[path] = tuple(ScopeIO.from_path(path).channel_labels)
-            except Exception:
-                continue
-        names = imported_channel_names(status.states) if needs_conversion(raw, status.states) else {}
-        return RunInspection(status, artifacts, locations, size, raw, channels, names,
-                             tuple(raw_files), load_ignored_paths(root))
+        session = self._inspection_session
+        if session is None or session.root != root.expanduser().resolve():
+            raise ValueError('Run inspection context changed before inspection started.')
+        return inspect_run_inventory(session, config, previous=self._last_inspection)
 
     def _refresh_run_inventory(self, *, show_progress: bool = False) -> None:
         """
-        Refresh run inventory.
+        Run explicit reconciliation off the GUI thread, retaining existing wait feedback.
         """
         if self._running and self._thread is not None:
             self._refresh_file_status()
             return
-        root = Path(self.adapter.run_dir).expanduser() if self.adapter.run_dir else None
-        config = self.adapter.as_mapping()
-        if show_progress and root is not None and root.is_dir():
-            run_file_task(lambda: self._inspect_run_inventory(root, config), self,
-                                     title='Processing',
-                                     message='Inspecting run files, channels, frames and processing history…',
-                                     apply_result=self._apply_run_inventory,
-                                     )
+        root = Path(self.adapter.run_dir).expanduser().resolve() if self.adapter.run_dir else None
+        if root is None or not root.is_dir():
+            self._inspection_controller.cancel_pending()
+            self._inspection_session = None
+            self._last_inspection = None
+            self._apply_run_inventory(RunInspection())
+            return
+        self._inspection_session_for(root)
+        config = deepcopy(dict(self.adapter.as_mapping()))
+        self._requested_inspection_config = config
+        self._inspection_controller.cancel_pending()
+        self._inspection_controller.suspend(True)
+        self._inspecting_modal = True
+        try:
+            def inspect() -> RunInspection:
+                """
+                Serialize explicit checks after an earlier background refresh.
+                """
+                self._inspection_controller.wait_for_current()
+                return self._inspect_run_inventory(root, config)
+
+            run_file_task(inspect, self,
+                          title='Processing',
+                          message='Inspecting run files, channels, frames and processing history…',
+                          apply_result=self._apply_run_inventory)
+        except (OSError, ValueError) as error:
+            self._inspection_failed(str(error))
+        finally:
+            self._inspecting_modal = False
+            self._inspection_controller.suspend(False)
+
+    def _queue_inventory_refresh(self, paths: tuple[Path, ...] | None = None) -> None:
+        """
+        Batch background checks using immutable draft settings and a run-local session.
+        """
+        if not self.adapter.run_dir or self._running or self._thread is not None or self._inspecting_modal:
+            return
+        root = Path(self.adapter.run_dir).expanduser().resolve()
+        if not root.is_dir():
+            return
+        session = self._inspection_session_for(root)
+        config = deepcopy(dict(self.adapter.as_mapping()))
+        self._requested_inspection_config = config
+        if paths is None:
+            self._pending_full_reconciliation = True
         else:
-            self._apply_run_inventory(self._inspect_run_inventory(root, config))
+            self._pending_artifact_paths.update(paths)
+        scope = None if self._pending_full_reconciliation else tuple(self._pending_artifact_paths)
+        previous = self._last_inspection
+        self._inspection_controller.request(lambda: inspect_run_inventory(session, config, previous=previous, paths=scope))
+
+    @Slot()
+    def _sync_run_status(self) -> None:
+        """
+        Reconcile external changes now while preserving unchanged cached findings.
+        """
+        self._queue_inventory_refresh()
+
+    @Slot(object)
+    def _inspection_ready(self, inspection: RunInspection) -> None:
+        """
+        Apply current findings only while the matching run is idle.
+        """
+        if self._running or self._thread is not None:
+            return
+        if inspection.status is not None and str(inspection.status.root) != str(Path(self.adapter.run_dir).expanduser().resolve()):
+            return
+        self._apply_run_inventory(inspection)
+        self._refresh_phase_access()
+        if self._post_conversion_advance and self._conversion_is_current():
+            self._show_step(cst.StepName.BG_SUB)
+        self._post_conversion_advance = False
+
+    @Slot(str)
+    def _inspection_failed(self, message: str) -> None:
+        """
+        Preserve previous findings while making an incomplete refresh visible.
+        """
+        self._inspection_error = message
+        self._append_log('WARNING | Run status could not be refreshed: ' + message)
+        self._refresh_file_status()
+
+    @Slot(bool)
+    def _inspection_busy_changed(self, busy: bool) -> None:
+        """
+        Show checking feedback without clearing cached status or rebuilding controls.
+        """
+        self._inspection_busy = busy
+        self.sync_button.setText('Checking…' if busy else 'Sync')
+        self.sync_button.setEnabled(not busy and not self._running and bool(self.adapter.run_dir))
+        if busy:
+            self.file_status_label.setToolTip('Checking changes in the background; previous findings remain visible.')
+
+    @Slot(object)
+    def _artifacts_changed(self, paths: tuple[Path, ...]) -> None:
+        """
+        Collect finalized output branches while processing owns the run.
+        """
+        self._pending_artifact_paths.update(paths)
+
+    @Slot(object)
+    def _external_files_changed(self, paths: tuple[Path, ...]) -> None:
+        """
+        Treat browser filesystem notifications as lightweight external-change hints.
+        """
+        if self._populating_settings or self._inspecting_modal:
+            return
+        self._pending_artifact_paths.update(paths)
+        if not self._running and self._thread is None:
+            self._queue_inventory_refresh(tuple(self._pending_artifact_paths))
 
     def _apply_run_inventory(self, inspection: RunInspection) -> None:
         """
         Populate status and channel controls while the initial progress dialog remains visible.
         """
+        self._last_inspection = inspection
+        self._inspection_error = ''
+        self._missing_intermediate = inspection.missing_intermediate
+        self._pending_full_reconciliation = False
+        self._inspection_config = inspection.config
+        self._cached_availability = dict(inspection.availability)
+        self._cached_activation = dict(inspection.activation)
+        self._saved_mask_channels = inspection.mask_channels
+        self._pending_artifact_paths.clear()
         self._run_status = inspection.status
         self._artifact_report = inspection.artifacts
         self._location_report = inspection.locations
@@ -1636,10 +1764,7 @@ class FischMainWindow(QMainWindow):
         workflow = self.adapter.as_mapping() if config is None else config
         selected = workflow.get(cst.StepName.CONVERT, {}).get("params", {}).get("export_channels", "all")
         exported = None if selected == "all" else len(self.adapter.exported_channel_labels())
-        from fisch.integrity.inputs.availability import availability_problems
-        from fisch.workflows.planning.scope import scope_compacted_processing
-        availability = (availability_problems(scope_compacted_processing(self._run_status.states), workflow)
-                        if self._run_status is not None else {})
+        availability = self._cached_availability if workflow == self._inspection_config else {}
         return {**{cst.StepName(step): message for step, message in availability.items()},
                 **step_input_problems(self._raw_input_report, exported),
                 **workflow_step_problems(workflow),
@@ -1666,12 +1791,7 @@ class FischMainWindow(QMainWindow):
                 problem = problems.get(step, "")
                 if (not group.isChecked() and step in (cst.StepName.TRACK, cst.StepName.REPAIR_TRACK)
                         and self._run_status is not None):
-                    from copy import deepcopy
-                    from fisch.integrity.inputs.availability import availability_problems
-                    candidate = deepcopy(dict(self.adapter.as_mapping()))
-                    candidate.setdefault(step, {})['enabled'] = True
-                    from fisch.workflows.planning.scope import scope_compacted_processing
-                    problem = availability_problems(scope_compacted_processing(self._run_status.states), candidate).get(step, problem)
+                    problem = self._cached_activation.get(step, problem)
                 group.setEnabled(not problem or group.isChecked())
                 group.setToolTip((problem + "\n\n" if problem else "") + WORKFLOW_INCLUSION_TOOLTIP)
         read_only = self._run_status is not None and self._run_status.outdated and not self._upgrading
@@ -1743,9 +1863,7 @@ class FischMainWindow(QMainWindow):
                 images[path.parent] = path
         for path in images.values():
             try:
-                if path not in self._file_channel_cache:
-                    self._file_channel_cache[path] = tuple(ScopeIO.from_path(path).channel_labels)
-                labels = self._file_channel_cache[path]
+                labels = self._file_channel_cache.get(path, ())
                 channels.update(dict.fromkeys(labels))
             except Exception:
                 pass
@@ -1813,8 +1931,7 @@ class FischMainWindow(QMainWindow):
                 label, color = 'Up to date', COMPATIBLE_COLOR
                 tooltip = ('Existing saved results and paths pass the current checks. '
                            'This does not mean that every requested processing step has been completed.')
-            from fisch.legacy.api import legacy_final_without_raw
-            if label == 'Up to date' and any(not state.compacted and legacy_final_without_raw(state) for state in status.states):
+            if label == 'Up to date' and self._missing_intermediate:
                 label, color = 'Intermediate missing', OUTDATED_COLOR
                 tooltip = 'Historical repaired masks remain usable. Rebuild Tracking before rerunning Repair. Open Manage files for details.'
             text = f'{label} - {access}'
@@ -1823,6 +1940,14 @@ class FischMainWindow(QMainWindow):
             if compacted:
                 text = '<i>Compacted</i> - analysis only' if compacted == len(status.states) and text == 'Up to date - editable' else text + ' - <i>compacted: analysis only</i>'
                 tooltip += f'\nCompacted experiments: {compacted} of {len(status.states)}. Open Manage files for details.'
+        if self._inspection_error and not self._running:
+            tooltip = ('Latest inspection failed: ' + self._inspection_error
+                       + '\nPrevious findings: ' + text + '\n' + tooltip)
+            access = 'read-only' if status is not None and status.outdated else 'editable'
+            if status is not None and status.states and all(state.compacted for state in status.states):
+                access = 'analysis only'
+            text = 'Refresh needed' + (f' - {access}' if status is not None else '')
+            color = OUTDATED_COLOR
         self.file_status_label.setText(text)
         self.file_status_label.setStyleSheet(f'color: {color}; font-weight: bold;')
         self.file_status_label.setToolTip(tooltip)
@@ -1936,7 +2061,7 @@ class FischMainWindow(QMainWindow):
         """
         previous_upgrading = self._upgrading
         if plan.action == 'rebuild' and (plan.root / '.pipeline/upgrade_pending.json').is_file():
-            from fisch.workflows.planning import require_current_run
+            from fisch.file_management.guards import require_current_run
             require_current_run(plan.root, allow_pending_rebuild=True)
             self._upgrading = True
         self._refresh_run_inventory()
@@ -2136,7 +2261,7 @@ class FischMainWindow(QMainWindow):
             experiment.stage(WorkflowStage.CONVERT) is not None
             and experiment.stages[WorkflowStage.CONVERT].status == StageStatus.COMPLETED
             for experiment in self._run_progress.snapshot())
-        if self._conversion_run and converted and not had_errors and self._prepared_available:
+        if self._conversion_run and converted and not had_errors:
             self._converted_settings = self._pending_conversion
             self._advance_after_conversion = True
         elif self._conversion_run:
@@ -2168,10 +2293,11 @@ class FischMainWindow(QMainWindow):
         show_completion = (not self._conversion_run or not result.successful) and self._maintenance_plan is None and not self._upgrading
         self._worker = None
         self._thread = None
-        self._refresh_run_inventory()
+        self._post_conversion_advance = self._advance_after_conversion
         self._set_running(False)
-        if self._advance_after_conversion and self._conversion_is_current():
-            self._show_step(cst.StepName.BG_SUB)
+        # Reconcile all cheap filesystem facts, including any output published
+        # before cancellation/failure prevented its completion notification.
+        self._queue_inventory_refresh()
         self._advance_after_conversion = False
         self._conversion_run = False
         self._pending_conversion = None
@@ -2223,6 +2349,10 @@ class FischMainWindow(QMainWindow):
         if running and self._segmentation_preview_pending:
             self._clear_segmentation_preview_request()
         self._running = running
+        if running:
+            self._inspection_controller.cancel_pending()
+        self._inspection_controller.suspend(running)
+        self.sync_button.setEnabled(not running and not self._inspection_busy and bool(self.adapter.run_dir))
         self._refresh_file_status()
         self.run_browser.set_processing(running)
         if running:
@@ -2269,6 +2399,10 @@ class FischMainWindow(QMainWindow):
         input_error = self._raw_input_error()
         label_warning = self._channel_label_warning() if converting else ""
         self._refresh_step_input_warnings()
+        if (not self._populating_settings and not self._inspecting_modal
+                and self._inspection_session is not None
+                and self.adapter.as_mapping() != self._requested_inspection_config):
+            self._queue_inventory_refresh(())
         self._refresh_raw_channel_warning(input_error)
         if self._raw_input_report is not None:
             counts = set(self._raw_input_report.channel_counts.values())
@@ -2315,6 +2449,8 @@ class FischMainWindow(QMainWindow):
         Refresh report button.
         """
         self.report_button.setEnabled(not self._running and self._thread is None)
+        self.sync_button.setEnabled(not self._running and self._thread is None
+                                    and not self._inspection_busy and bool(self.adapter.run_dir))
 
     def _tracking_artifacts(self, root: Path | None = None) -> list[Path]:
         """
@@ -2524,4 +2660,5 @@ class FischMainWindow(QMainWindow):
             self._tracking_viewer.close()
         if self._segmentation_preview_pending:
             self._clear_segmentation_preview_request()
+        self._inspection_controller.close()
         super().closeEvent(event)

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter
+from functools import lru_cache
+from fisch.run_data.api import FileFingerprint, fingerprint
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -90,11 +92,9 @@ def inspect_raw_inputs(root: Path,
     problems: list[str] = []
     for path in sources:
         try:
-            reader = ScopeIO.from_path(path).reader
-            frame_counts = tuple(series.shape[series.axes.index("T")] if "T" in series.axes else 1
-                                 for series in reader.split_series())
-            counts[path] = reader.channel_count
-            colors[path] = reader.channel_colors
+            count, frame_counts, palette = _raw_facts(path, fingerprint(path))
+            counts[path] = count
+            colors[path] = list(palette) if palette is not None else None
             frames[path] = frame_counts
         except Exception as error:
             problems.append(f"Cannot read raw input metadata: {_display_path(path, root)}.\n"
@@ -115,3 +115,19 @@ def inspect_raw_inputs(root: Path,
                           frames,
                           colors,
                           )
+
+
+@lru_cache(maxsize=2048)
+def _raw_facts(path: Path, revision: FileFingerprint | None) -> tuple[int, tuple[int, ...], tuple[str | None, ...] | None]:
+    """
+    Cache acquisition dimensions and colours per physical revision without pixels.
+    """
+    reader = ScopeIO.from_path(path).reader
+    if path.suffix.lower() == '.nd2':
+        count = reader.shape[reader.axes.index('T')] if 'T' in reader.axes else 1
+        frames = (count,) * reader.series_count
+    else:
+        frames = tuple(series.shape[series.axes.index('T')] if 'T' in series.axes else 1
+                       for series in reader.split_series())
+    palette = reader.channel_colors
+    return reader.channel_count, frames, tuple(palette) if palette is not None else None

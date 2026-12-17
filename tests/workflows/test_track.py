@@ -12,7 +12,7 @@ from fisch.settings.models import ConvertSettings, TrackSettings, RepairTrackSet
 from fisch.tasks.tracking.repair import repair_track
 from fisch.tasks.convert import convert
 from fisch.tasks.tracking.track import track
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.workflows.runtime.errors import StepExecutionError
 
 

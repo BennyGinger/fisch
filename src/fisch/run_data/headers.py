@@ -1,6 +1,8 @@
 """Cache immutable TIFF inspection facts by the current file revision."""
 
+from copy import deepcopy
 from functools import lru_cache
+from .fingerprints import FileFingerprint, fingerprint
 from pathlib import Path
 
 from scope_io import ScopeIO
@@ -11,12 +13,15 @@ def inspect_header(path: Path) -> tuple[ImageMetadata, tuple[str, ...], str]:
     """
     Read header facts once per file revision without decoding image planes.
     """
-    stat = path.stat()
-    return _header(path.resolve(), stat.st_mtime_ns, stat.st_size, stat.st_ctime_ns, stat.st_ino)
+    revision = fingerprint(path)
+    if revision is None:
+        raise FileNotFoundError(path)
+    metadata, labels, axes = _header(path.resolve(), revision)
+    return deepcopy(metadata), labels, axes
 
 
 @lru_cache(maxsize=2048)
-def _header(path: Path, modified: int, size: int, changed: int, inode: int) -> tuple[ImageMetadata, tuple[str, ...], str]:
+def _header(path: Path, revision: FileFingerprint) -> tuple[ImageMetadata, tuple[str, ...], str]:
     """
     Cache only metadata, labels and axes, bounded independently of pixel volume.
     """

@@ -5,9 +5,9 @@ from dataclasses import dataclass, replace
 from typing import Any
 from fisch.environment.constant import WORKFLOW_ORDER
 from fisch.settings.loader import resolve_step_params
-from fisch.workflows.definitions.models import StepSpec
-from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.definitions.inputs import configured_profile
+from fisch.workflows.runtime.steps.api import StepSpec
+from fisch.workflows.runtime.steps.registry import REGISTRY
+from fisch.workflows.planning.api import configured_profile
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +40,6 @@ def resolve_runtime_steps(workflow_cfg: Mapping[str, Any],
             raise ValueError(f"Enabled step {str(step_name)!r} is missing from the registry.")
 
         params = resolve_step_params(str(step_name), step_cfg)
-        spec = replace(spec, profile=configured_profile(spec.profile, workflow_cfg))
+        spec = replace(spec, profile=configured_profile(spec.profile, workflow_cfg), workflow_config=workflow_cfg)
         runtime_steps.append(RuntimeStep(spec=spec, settings=spec.model_validate(params)))
     return runtime_steps

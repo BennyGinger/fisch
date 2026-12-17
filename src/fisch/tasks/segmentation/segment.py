@@ -8,7 +8,7 @@ from fisch.tasks.common.artifact_results import save_step_result
 from fisch.tasks.common.channel_results import merge_channel_results
 from fisch.tasks.common.preparation import load_input_reader, resolve_step_run
 from fisch.tasks.segmentation.channels import resolve_pending_entries, segment_channels
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 from fisch.workflows.runtime.errors import StepExecutionError
 
 

@@ -12,7 +12,9 @@ from fisch.run_data.api import geometry, is_branch, read_metadata, ExperimentSta
 from fisch.integrity.artifacts.models import ArtifactRecord
 from fisch.integrity.artifacts.settings import settings_problem
 from fisch.integrity.artifacts.impact import overwrite_steps
-from fisch.workflows.definitions import configured_profile, resolve_inputs, DEFINITIONS
+from fisch.workflows.planning.api import configured_profile
+from fisch.tasks.api import resolve_inputs
+from fisch.steps.api import DEFINITIONS
 from scope_io.metadata.models import ImageMetadata
 
 
@@ -21,6 +23,7 @@ def _propagate_conflicts(records: list[ArtifactRecord],
                          config: Mapping[str, Any],
                          *,
                          pre_run: bool,
+                         affected_folders: set[Path] | None = None,
                          ) -> list[ArtifactRecord]:
     """
     Propagate upstream conflicts until no additional artifacts become stale.
@@ -31,6 +34,9 @@ def _propagate_conflicts(records: list[ArtifactRecord],
         changed = False
         updated: list[ArtifactRecord] = []
         for record in records:
+            if affected_folders is not None and record.path.parent not in affected_folders:
+                updated.append(record)
+                continue
             state = states_by_directory.get(record.path.parent)
             if record.step in overwritten and _can_replace_result(record, state, config):
                 updated.append(record)

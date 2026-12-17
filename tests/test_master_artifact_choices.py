@@ -25,9 +25,9 @@ from fisch.run_data.api import read_metadata
 from fisch.tasks.common.artifact_results import revision_payload
 from fisch.integrity.artifacts import inspect_run, outdated_master_tables
 from fisch.run_data.api import MEMBERSHIP_KEY
-from fisch.workflows.definitions.inputs import configured_profile
-from fisch.workflows.definitions.models import StepProfile
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.planning.api import configured_profile
+from fisch.steps.api import StepProfile
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.run_data.api import ExperimentState, discover_saved_states, save_experiment_state
 from fisch.input_selection import set_excluded
 from test_experiment_exclusion import _series

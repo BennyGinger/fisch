@@ -8,8 +8,8 @@ from fisch.environment.constant import StepName, WORKFLOW_ORDER
 from fisch.gui.settings import SettingsAdapter
 from fisch.pipeline import start_pipeline
 from fisch.rebuild.api import (RebuildPlan, execution_config)
-from fisch.workflows.definitions.inputs import configured_profile
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.planning.api import configured_profile
+from fisch.workflows.runtime.steps.registry import REGISTRY
 
 
 def test_cli_rejects_quantification_without_mask_producer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -40,7 +40,9 @@ def test_quantification_rebuild_reuses_the_included_edited_source(tmp_path: Path
     effective = execution_config(config, plan)
     profile = configured_profile(REGISTRY[StepName.EXTRACT].profile, effective)
     assert profile.additional_artifacts == ("tracking",)
-    assert profile.use_tracking_edits
+    assert profile.mask_requirement is not None
+    assert profile.mask_requirement.preferred_artifacts == ("tracking_edited",)
+    assert profile.mask_requirement.required_step == StepName.EDIT_TRACK
     assert not effective[StepName.TRACK]["params"]["overwrite"]
     assert not effective[StepName.EDIT_TRACK]["params"]["overwrite"]
     assert effective[StepName.EXTRACT]["params"]["overwrite"]

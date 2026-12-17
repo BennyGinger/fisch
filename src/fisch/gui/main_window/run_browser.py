@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from typing import Any
-from PySide6.QtCore import QRectF, QSize, QObject, QPersistentModelIndex, QDir, QModelIndex, Qt, Signal, Slot
+from PySide6.QtCore import QRectF, QSize, QObject, QTimer, QPersistentModelIndex, QDir, QModelIndex, Qt, Signal, Slot
 from fisch.integrity.structure import RunCompatibility
 from fisch.run_data.api import ExperimentState
 from fisch.input_selection import is_ignored, selected_experiments
@@ -313,6 +313,7 @@ class DirectoryBrowser(QWidget):
 class RunDirectoryBrowser(DirectoryBrowser):
     """Tree browser rooted inside the selected FIScH run directory."""
 
+    files_changed = Signal(object)
     exclusion_requested = Signal(object, bool)
     exclude_others_requested = Signal(object, bool)
 
@@ -326,6 +327,17 @@ class RunDirectoryBrowser(DirectoryBrowser):
         selection_policy = self.selection_label.sizePolicy()
         selection_policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
         self.selection_label.setSizePolicy(selection_policy)
+        self._loaded_directories: set[Path] = set()
+        self._filesystem_hints: set[Path] = set()
+        self._change_timer = QTimer(self)
+        self._change_timer.setSingleShot(True)
+        self._change_timer.setInterval(100)
+        self._change_timer.timeout.connect(self._publish_filesystem_hints)
+        self.model.directoryLoaded.connect(self._directory_loaded)
+        self.model.rowsInserted.connect(self._filesystem_rows_changed)
+        self.model.rowsAboutToBeRemoved.connect(self._filesystem_rows_changed)
+        self.model.fileRenamed.connect(self._filesystem_file_renamed)
+        self.model.dataChanged.connect(self._filesystem_data_changed)
         self._states: tuple[ExperimentState, ...] = ()
         self._processing = False
         self._raw_files: tuple[Path, ...] = ()
@@ -350,11 +362,70 @@ class RunDirectoryBrowser(DirectoryBrowser):
         previous_root = self.root_path
         super().set_root(path)
         if self.root_path != previous_root:
+            self._loaded_directories.clear()
+            self._filesystem_hints.clear()
+            self._change_timer.stop()
             self.tree.clearSelection()
         current = self.tree.selectionModel()
         if current is not previous:
             current.selectionChanged.connect(self._refresh_exclusion_action)
         self._refresh_exclusion_action()
+
+    @Slot(str)
+    def _directory_loaded(self, directory: str) -> None:
+        """
+        Distinguish initial model population from later filesystem events.
+        """
+        self._loaded_directories.add(Path(directory))
+
+    def _queue_filesystem_hint(self, path: Path) -> None:
+        """
+        Accumulate a branch to reconcile without running integrity in the browser.
+        """
+        root = self.root_path
+        if root is not None and (path == root or root in path.parents):
+            self._filesystem_hints.add(path)
+            self._change_timer.start()
+
+    @Slot(QModelIndex, int, int)
+    def _filesystem_rows_changed(self, parent: QModelIndex, first: int, last: int) -> None:
+        """
+        Reconcile already loaded directories after filesystem additions or removals.
+        """
+        directory = Path(self.model.filePath(parent))
+        if directory in self._loaded_directories:
+            self._queue_filesystem_hint(directory)
+
+    @Slot(str, str, str)
+    def _filesystem_file_renamed(self, directory: str, old_name: str, new_name: str) -> None:
+        """
+        Treat a rename as a change to its containing directory.
+        """
+        self._queue_filesystem_hint(Path(directory))
+
+    def _filesystem_data_changed(self, first: QModelIndex, last: QModelIndex, roles: list[int]) -> None:
+        """
+        Ignore FIScH badge/colour updates while accepting filesystem metadata hints.
+        """
+        decoration = {int(Qt.ItemDataRole.BackgroundRole), int(Qt.ItemDataRole.ForegroundRole),
+                      int(Qt.ItemDataRole.DecorationRole), int(Qt.ItemDataRole.ToolTipRole)}
+        if roles and set(roles).issubset(decoration):
+            return
+        directory = Path(self.model.filePath(first.parent()))
+        if directory in self._loaded_directories:
+            for row in range(first.row(), last.row() + 1):
+                index = self.model.index(row, 0, first.parent())
+                self._queue_filesystem_hint(Path(self.model.filePath(index)))
+
+    @Slot()
+    def _publish_filesystem_hints(self) -> None:
+        """
+        Deliver one small notification for a burst of filesystem changes.
+        """
+        paths = tuple(sorted(self._filesystem_hints))
+        self._filesystem_hints.clear()
+        if paths:
+            self.files_changed.emit(paths)
 
     def set_processing(self, running: bool) -> None:
         """

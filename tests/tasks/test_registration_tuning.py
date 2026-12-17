@@ -13,8 +13,8 @@ from fisch.tasks.registration.register_channel import register_channel
 from fisch.tasks.registration.register_time import register_time
 from fisch.tasks.registration.tuned import Mode, load_tuning, tuning_path
 from fisch.tasks.registration.tuning import RegistrationTuningSession
-from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.definitions.inputs import configured_profile
+from fisch.workflows.runtime.steps.registry import REGISTRY
+from fisch.workflows.planning.api import configured_profile
 from fisch.run_data.api import ExperimentState
 from fisch.integrity.artifacts import ArtifactRecord
 from fisch.integrity.artifacts.settings import settings_problem

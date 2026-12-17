@@ -7,7 +7,8 @@ from collections.abc import Callable, Mapping
 from typing import Any, cast
 from pathlib import Path
 from fisch.environment import constant as cst
-from fisch.workflows.definitions.inputs import configured_profile, resolve_inputs
+from fisch.workflows.planning.api import configured_profile
+from fisch.tasks.api import resolve_inputs
 from fisch.settings.loader import load_settings, run_settings_path
 
 
@@ -20,8 +21,7 @@ def image_input_for(path: str | Path,
     """
     Prefer the configured tuner input, then an available enabled upstream image.
     """
-    # The task registry is needed for tuning, not for ordinary image viewing.
-    from fisch.workflows.definitions.contracts import DEFINITIONS as REGISTRY
+    from fisch.steps.api import DEFINITIONS
     source = Path(path).expanduser().resolve()
     directory = source if source.is_dir() else source.parent
     states = [state for state in discover_saved_states(directory.parent) if state.workdir == directory]
@@ -35,7 +35,7 @@ def image_input_for(path: str | Path,
                          if run_settings_path(parent).is_file()), None)
         config = load_settings(settings) if settings else {
             name: {'enabled': name in state.completed_steps} for name in cst.WORKFLOW_ORDER}
-    profile = configured_profile(REGISTRY[step].profile, config)
+    profile = configured_profile(DEFINITIONS[step].profile, config)
     expected = state.artifact(profile.input_artifact)
     if expected is None or not expected.is_file():
         candidates: list[cst.ArtifactType] = [cst.ARTI_IMG_RAW]

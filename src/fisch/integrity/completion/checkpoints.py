@@ -1,7 +1,7 @@
 """Accepted checkpoint semantics shared by execution and inspection."""
 
 from fisch.environment import constant as cst
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 from fisch.environment.constant import IMAGE_OUTPUTS
 from fisch.run_data.api import ExperimentState
 

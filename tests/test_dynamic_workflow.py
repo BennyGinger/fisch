@@ -16,8 +16,8 @@ from fisch.tasks.common.preview import image_input_for
 from fisch.integrity.artifacts import inspect_run
 from fisch.integrity.artifacts.conflicts import _workflow_order_problem
 from fisch.integrity.artifacts import ArtifactRecord
-from fisch.workflows.definitions.inputs import configured_profile
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.planning.api import configured_profile
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from test_experiment_exclusion import _series
 
 
@@ -56,7 +56,7 @@ def test_one_order_drives_inputs_discovery_and_gui(tmp_path: Path,
         previous = cst.IMAGE_OUTPUTS[step]
     assert configured_profile(REGISTRY[cst.StepName.SEGMENT].profile, config).input_artifact == previous
     # Reload registry definitions in isolation to verify unconfigured defaults too.
-    import fisch.workflows.definitions.registry as registry
+    import fisch.workflows.runtime.steps.registry as registry
     namespace: dict[str, Any] = {'__name__': 'workflow_registry_test'}
     exec(compile(Path(registry.__file__).read_text(), registry.__file__, 'exec'), namespace)
     assert namespace['REGISTRY'][preprocess[0]].profile.input_artifact == cst.ARTI_IMG_RAW

@@ -6,7 +6,7 @@ from time import monotonic
 from functools import partial
 from fisch.workflows.runtime.resources import ScientificWorkers, uses_scientific_workers
 
-from fisch.workflows.definitions.models import item_runner_for
+from fisch.workflows.runtime.steps.api import item_runner_for
 from fisch.run_data.api import ExperimentState
 from fisch.input_selection import active_states
 from fisch.workflows.runtime.errors import PipelineCancelled

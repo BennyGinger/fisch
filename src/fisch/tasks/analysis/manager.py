@@ -9,7 +9,7 @@ from scope_io import ScopeIO
 from numpy.typing import NDArray
 from fisch.environment import constant as cst
 from fisch.run_data.api import ExperimentState
-from fisch.workflows.definitions.inputs import resolve_inputs
+from fisch.tasks.api import resolve_inputs
 from fisch.file_management.geometry import refresh_branch
 
 

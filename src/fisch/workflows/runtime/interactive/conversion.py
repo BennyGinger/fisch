@@ -11,7 +11,7 @@ from fisch.input_selection import active_states
 from fisch.workflows.runtime.errors import AllExperimentsFailed
 from fisch.workflows.runtime.interactive.progress import input_progress_id
 from fisch.workflows.runtime.scheduler import resolve_runtime_steps
-from fisch.workflows.definitions.models import item_runner_for
+from fisch.workflows.runtime.steps.api import item_runner_for
 
 
 logger = logging.getLogger(__name__)

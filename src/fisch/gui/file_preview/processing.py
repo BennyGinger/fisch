@@ -6,12 +6,13 @@ from typing import Any
 from pathlib import Path
 
 from fisch.environment import constant as cst
+from fisch.tasks.api import mask_requirement
 from fisch.gui.file_preview.models import PreviewFile, PreviewGroup, file_stage, file_title
 from fisch.tasks.analysis.extraction.compartment_export import compartment_export_paths
 from fisch.run_data.api import is_branch, ExperimentState, discover_saved_states
-from fisch.workflows.definitions.inputs import configured_profile
-from fisch.workflows.definitions.models import StepProfile
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.planning.api import configured_profile
+from fisch.steps.api import StepProfile
+from fisch.steps.api import DEFINITIONS
 from fisch.settings.loader import run_config
 from fisch.rebuild.api import RebuildPlan, execution_config, full_rebuild_scope
 from fisch.file_management.api import PortablePlan
@@ -22,7 +23,7 @@ def _existing_files(state: ExperimentState) -> dict[Path, PreviewFile]:
     """
     Include actual saved artifacts and manual drawings as preserved inputs.
     """
-    producers = {spec.profile.output_artifact: name for name, spec in REGISTRY.items()}
+    producers = {spec.profile.output_artifact: name for name, spec in DEFINITIONS.items()}
     files: dict[Path, PreviewFile] = {}
     for kind in state.artifacts:
         path = state.artifact(kind)
@@ -46,7 +47,7 @@ def _planned_inputs(state: ExperimentState, profile: StepProfile, known: dict[st
     inputs = next(([known[kind]] for kind in (profile.input_artifact, *profile.input_alternatives) if kind in known), [])
     for kind in profile.additional_artifacts:
         selected = (cst.ARTI_TRACK_EDITED if profile.step_name == cst.StepName.EXTRACT
-                    and profile.use_tracking_edits and kind in (cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED)
+                    and cst.ARTI_TRACK_EDITED in mask_requirement(profile).preferred_artifacts and kind in (cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED)
                     and cst.ARTI_TRACK_EDITED in known else kind)
         if selected in known:
             inputs.append(known[selected])
@@ -66,7 +67,7 @@ def _add_compartments(files: dict[Path, PreviewFile],
     Add enabled compartment exports as children of the active planned full mask.
     """
     kinds = profile.additional_artifacts
-    if profile.use_tracking_edits and cst.ARTI_TRACK_EDITED in known:
+    if cst.ARTI_TRACK_EDITED in mask_requirement(profile).preferred_artifacts and cst.ARTI_TRACK_EDITED in known:
         kinds = (cst.ARTI_TRACK_EDITED,)
     source = next((known[kind] for kind in kinds if kind in known), None)
     if source is None:
@@ -110,7 +111,7 @@ def _processing_group(state: ExperimentState,
     outputs: set[Path] = set()
     geometry_source: Path | None = None
     for step in steps:
-        profile = configured_profile(REGISTRY[step].profile, config)
+        profile = configured_profile(DEFINITIONS[step].profile, config)
         output = state.workdir / profile.output_name
         inputs = _planned_inputs(state, profile, known)
         existing = files.get(output)
@@ -134,7 +135,7 @@ def _processing_group(state: ExperimentState,
     geometry_edges = tuple((geometry_source, path) for path in drawings) if geometry_source is not None else ()
     params = config.get(cst.StepName.EXTRACT, {}).get('params', {})
     if cst.StepName.EXTRACT in steps and params.get('compartments') and params.get('save_compartment_masks'):
-        outputs.update(_add_compartments(files, known, edges, configured_profile(REGISTRY[cst.StepName.EXTRACT].profile, config)))
+        outputs.update(_add_compartments(files, known, edges, configured_profile(DEFINITIONS[cst.StepName.EXTRACT].profile, config)))
     if full_rebuild:
         _mark_superseded(files, known, outputs)
     return PreviewGroup(state.workdir, tuple(files.values()), tuple(sorted(edges)), geometry_edges, planned_edges=True)

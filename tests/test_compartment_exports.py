@@ -15,7 +15,7 @@ from fisch.pipeline import start_pipeline
 from fisch.settings.models import ExtractSettings
 from fisch.tasks.analysis.extraction.compartment_export import compartment_export_paths
 from fisch.tasks.analysis.extraction.extract import extract
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.run_data.api import ExperimentState, discover_saved_states, save_experiment_state
 from fisch.file_management.compaction import apply_compaction
 from fisch.file_management.compaction import plan_compaction
@@ -118,7 +118,7 @@ def test_full_rebuild_after_compaction_obeys_saved_export_setting(
     from fisch.settings.loader import run_settings_path
     from fisch.tasks.common.artifact_results import save_step_result
     from fisch.tasks.common.preparation import load_input_reader
-    from fisch.workflows.definitions.models import StepProfile
+    from fisch.steps.api import StepProfile
     from fisch.rebuild.api import (execute_plan, plan_full_rebuild)
 
     state = tracked_experiment

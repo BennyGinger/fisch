@@ -23,6 +23,7 @@ class DummyStepSpec:
     def __init__(self, name: str, *, interactive: bool = False):
         self.profile = type("Profile", (), {"step_name": name})()
         self.is_interactive = interactive
+        self.workflow_config: dict[str, Any] | None = None
         self.validate_calls: list[Mapping[str, Any]] = []
         self.runner_calls: list[tuple[DummySettings, ExperimentState, Any]] = []
 

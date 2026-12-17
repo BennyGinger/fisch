@@ -40,6 +40,7 @@ def user_error_message(error: BaseException) -> str:
 
 class PipelineWorker(QObject):
     finished = Signal()
+    artifacts_changed = Signal(object)
     cancelled = Signal()
     mask_requested = Signal(object)
     track_edit_requested = Signal(object)
@@ -79,7 +80,7 @@ class PipelineWorker(QObject):
                                                self.track_edit_requested.emit,
                                                decision_request=self.artifact_decision_requested.emit,
                                                )
-        self.progress = RunProgress()
+        self.progress = RunProgress(on_artifacts_changed=self.artifacts_changed.emit)
 
     @Slot()
     def run(self) -> None:
@@ -174,6 +175,8 @@ class PipelineWorker(QObject):
             self._isolated_group = os.name == 'posix'
         elif name == 'log':
             self.log_handler.handle(logging.makeLogRecord(payload))
+        elif name == 'artifacts_changed':
+            self.artifacts_changed.emit(payload)
         elif name == 'progress':
             experiments, display = payload
             self.progress.replace_snapshot(experiments)

@@ -195,7 +195,7 @@ class TrackingViewerSession:
         self.read_only = (not compatible(self._reader.reader.metadata)
                           or self.is_compacted)
         if not self.read_only:
-            from fisch.workflows.planning import require_current_source
+            from fisch.file_management.guards import require_current_source
             try:
                 require_current_source(self.source_path)
             except ValueError:

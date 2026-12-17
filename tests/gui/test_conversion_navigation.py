@@ -49,11 +49,21 @@ def wait_for_run(window: FischMainWindow) -> None:
     Pump GUI events while giving the Python pipeline worker time to execute.
     """
     deadline = monotonic() + 15
-    while window._thread is not None and monotonic() < deadline:
+    while (window._thread is not None or window._inspection_controller.is_busy) and monotonic() < deadline:
         QApplication.processEvents()
         QTest.qWait(5)
         sleep(0.001)
     assert window._thread is None, "Pipeline worker did not finish"
+
+
+def _prepare_converted_run(window: FischMainWindow, root: Path) -> None:
+    """
+    Establish a valid editable run instead of relying on an unreadable placeholder TIFF.
+    """
+    from fisch.pipeline import start_pipeline
+    source = root / 'prepared.tif'
+    tifffile.imwrite(source, np.ones((8, 8), dtype=np.uint16), photometric='minisblack')
+    start_pipeline(window.adapter.save_to_run_dir(), convert_only=True, terminal_progress=False)
 
 
 @pytest.mark.parametrize("channels", [1, 2])
@@ -357,7 +367,7 @@ def test_changed_conversion_settings_require_review_without_forcing_overwrite(wi
     """
     Submit projection changes for normal checking without silently forcing overwrites.
     """
-    (tmp_path / "proc_array.tif").touch()
+    _prepare_converted_run(window, tmp_path)
     window._populate_from_adapter()
     # Simulate reopening this prepared run with the current conversion settings.
     window._converted_settings = window._conversion_signature()
@@ -384,7 +394,7 @@ def test_changed_conversion_settings_require_review_without_forcing_overwrite(wi
 
 @pytest.mark.parametrize("outcome", ["failure", "cancel", "no_conversion", "changed_while_running"])
 def test_unsuccessful_or_changed_conversion_does_not_advance(window, tmp_path, monkeypatch, outcome):
-    (tmp_path / "proc_array.tif").touch()
+    _prepare_converted_run(window, tmp_path)
     window._refresh_run_inventory()
     window._refresh_phase_access()
     window._converted_settings = window._conversion_signature()
@@ -415,7 +425,7 @@ def test_unsuccessful_or_changed_conversion_does_not_advance(window, tmp_path, m
 
 
 def test_processing_run_uses_normal_pipeline(window, tmp_path, monkeypatch):
-    (tmp_path / "proc_array.tif").touch()
+    _prepare_converted_run(window, tmp_path)
     window._refresh_run_inventory()
     window._refresh_phase_access()
     window._converted_settings = window._conversion_signature()

@@ -65,8 +65,8 @@ def mock_rebuild_processing(monkeypatch: pytest.MonkeyPatch, adapter: SettingsAd
     Exercise real metadata/state publication without loading segmentation or tracking backends.
     """
     from typing import Any
-    from fisch.workflows.definitions.models import StepProfile
-    from fisch.workflows.definitions.registry import REGISTRY
+    from fisch.steps.api import StepProfile
+    from fisch.workflows.runtime.steps.registry import REGISTRY
     from fisch.tasks.common.preparation import load_input_reader
     from fisch.tasks.common.artifact_results import save_step_result, complete_step_result
     from fisch.tasks.common.table_results import save_parquet
@@ -134,7 +134,7 @@ def test_migrate_preserves_legacy_pixels_measurements_and_producer_history(tmp_p
 
 def test_migrated_preprocess_can_build_segmentation_without_rebuilding(tmp_path, monkeypatch):
     from fisch.pipeline import start_pipeline
-    from fisch.workflows.definitions.registry import REGISTRY
+    from fisch.workflows.runtime.steps.registry import REGISTRY
     from fisch.tasks.common.preparation import load_input_reader
     from fisch.tasks.common.artifact_results import save_step_result
     adapter, old, pixels = legacy_run(tmp_path)
@@ -183,7 +183,7 @@ def test_optional_full_rebuild_replaces_final_results_with_consistent_provenance
     current = discover_saved_states(tmp_path)[0]
     assert current.migration_checkpoint is None
     assert calls == ['register_channel', 'register_time', 'bg_sub', 'segment', 'extract']
-    from fisch.workflows.definitions.registry import REGISTRY
+    from fisch.workflows.runtime.steps.registry import REGISTRY
     for step in plan.scope[state.workdir]:
         assert (current.workdir / REGISTRY[step].profile.output_name).is_file()
     np.testing.assert_array_equal(ScopeIO.from_path(current.artifact(cst.ARTI_IMG)).get_array().array, pixels + 3)
@@ -350,7 +350,7 @@ def test_update_rebinds_saved_run_settings_after_move(tmp_path):
 
 def test_full_rebuild_recreates_segmentation_and_tracking(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from fisch.rebuild.api import (plan_full_rebuild, apply)
-    from fisch.workflows.definitions.registry import REGISTRY
+    from fisch.workflows.runtime.steps.registry import REGISTRY
     from fisch.integrity.artifacts import inspect_run
     from fisch.tasks.common.preparation import load_input_reader
     from fisch.tasks.common.artifact_results import save_step_result
@@ -578,8 +578,8 @@ def test_failed_full_rebuild_retains_a_restorable_original(tmp_path: Path, monke
     Keep an exact pre-rebuild backup even if an intermediate step fails.
     """
     from typing import Any
-    from fisch.workflows.definitions.models import StepProfile
-    from fisch.workflows.definitions.registry import REGISTRY
+    from fisch.steps.api import StepProfile
+    from fisch.workflows.runtime.steps.registry import REGISTRY
     from fisch.rebuild.api import (plan_full_rebuild, apply)
     from fisch.file_management.history import snapshots, restore_history
     from fisch.pipeline import start_pipeline
@@ -664,12 +664,12 @@ def test_rebuild_blocks_unavailable_numerical_steps_before_changes(tmp_path: Pat
     """
     Stop before an unavailable numerical producer instead of jumping over its dependencies.
     """
-    from fisch.workflows.definitions.registry import REGISTRY
-    from fisch.rebuild.api import (full_rebuild_scope)
+    from fisch.steps.api import DEFINITIONS
+    from fisch.rebuild.api import full_rebuild_scope
 
     state = replace(ExperimentState.init(tmp_path / 'series', tmp_path / 'raw.tif', run_dir=tmp_path),
                     completed_steps=('convert', 'bg_sub', 'removed_step', 'edit_track'))
-    monkeypatch.delitem(REGISTRY, cst.StepName.BG_SUB)
+    monkeypatch.delitem(DEFINITIONS, cst.StepName.BG_SUB)
     config = {str(cst.StepName.BG_SUB): {'enabled': True}, str(cst.StepName.EDIT_TRACK): {'enabled': True}}
     with pytest.raises(ValueError, match='processing steps are unavailable.*bg_sub.*removed_step'):
         full_rebuild_scope([state], config)

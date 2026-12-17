@@ -11,7 +11,7 @@ from progress_bar import pbar
 from fisch.run_data.api import ExperimentState
 from fisch.input_selection import active_states
 from fisch.settings.models import SettingsModel
-from fisch.workflows.definitions.models import StepSpec, item_runner_for
+from fisch.workflows.runtime.steps.api import StepSpec, item_runner_for
 from fisch.workflows.runtime.batch.workers import execute_items
 from fisch.workflows.runtime.resources import ScientificWorkers, uses_scientific_workers
 from fisch.workflows.runtime.progress.reporting import WorkflowReporter

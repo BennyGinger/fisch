@@ -40,6 +40,7 @@ class DummyStepSpec:
         self.pool = pool
         self.max_concurrency = None
         self.is_interactive = interactive
+        self.workflow_config: dict[str, Any] | None = None
 
     def model_validate(self, params: dict[str, Any]) -> dict[str, Any]:
         return dict(params)

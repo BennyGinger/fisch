@@ -111,7 +111,7 @@ def run_pipeline_process(connection: Connection,
                                        lambda count: messages.send('mask_count', count),
                                        lambda request: messages.send('tracking_request', request),
                                        decision_request=lambda report: messages.send('decision_request', report))
-    progress = RunProgress()
+    progress = RunProgress(on_artifacts_changed=lambda paths: messages.send('artifacts_changed', paths))
     stopped = Event()
     Thread(target=_receive_commands, args=(connection, interaction), daemon=True).start()
     publisher = Thread(target=_publish_progress, args=(messages, progress, stopped), daemon=True)

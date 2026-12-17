@@ -8,7 +8,7 @@ import pytest
 import torch
 
 from fisch.environment import constant as cst
-from fisch.workflows.definitions import DEFINITIONS
+from fisch.steps.api import DEFINITIONS
 from fisch.run_data.api import ExperimentState
 from fisch.workflows.runtime.resources import pools
 
@@ -295,7 +295,7 @@ def test_mixed_run_preserves_compacted_processing(tmp_path: Path, monkeypatch: p
     Apply global overwrite to editable experiments while compacted peers stay protected.
     """
     from dataclasses import replace
-    from fisch.workflows.definitions.registry import REGISTRY
+    from fisch.workflows.runtime.steps.registry import REGISTRY
     from fisch.workflows.runtime.batch import run_batch_workflow
     from fisch.workflows.runtime.scheduler import run_workflow_scheduler
     calls: list[Path] = []

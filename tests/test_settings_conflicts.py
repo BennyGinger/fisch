@@ -19,8 +19,8 @@ from fisch.integrity.artifacts import inspect_run
 from fisch.integrity.artifacts import ArtifactRecord
 from fisch.integrity.artifacts.settings import settings_problem
 from fisch.rebuild.api import (apply_decision)
-from fisch.workflows.definitions.inputs import configured_profile
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.planning.api import configured_profile
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.run_data.api import ExperimentState, save_experiment_state
 
 

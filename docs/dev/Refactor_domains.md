@@ -10,6 +10,86 @@ its source changes are still uncommitted at the time of this review. That work i
 treated as an existing boundary, not something to redesign here. No other agent's
 source or documentation has been edited for this review.
 
+## Shared step definitions and runtime separation (2026-12-14–15) — implemented
+
+Agreed boundary: `steps.api` owns runner-free processing descriptions and settings
+contracts. Workflow planning resolves the configured chain; `tasks.api` resolves
+saved processing inputs; runtime owns executable bindings and execution gates.
+
+- [x] Establish baseline: 57 focused tests passed before edits.
+- [x] Extract `StepProfile`, `StepDefinition` and the single authoritative catalogue
+  into `steps/`, exposing a lightweight public API.
+- [x] Move runner bindings, `StepSpec` and execution helpers into runtime; keep
+  `item_runner_for()` public and scoped execution private to its implementation.
+- [x] Split configured-chain resolution from saved-input resolution and remove
+  eager numerical imports from `tasks/__init__.py`.
+- [x] Replace `use_tracking_edits` with explicit preferred-artifact and acceptance
+  requirements; preserve source identity, accepted legacy aliases and missing-file
+  behavior. Editing itself is deferred to its own redesign.
+- [x] Remove `reuse_tracking_final` from shared descriptions; use one integrity
+  eligibility assessment in preflight and runtime, with configuration held by runtime.
+- [x] Validate imports, execution, input selection, previews and changed-code types.
+- [x] Update architecture documentation and complete the implementation record.
+
+Unrelated incoming change: relocation of `docs/scope_io_rename_plan.md` into
+`docs/dev/Done/` was already present and is left untouched.
+
+Implementation notes: runtime retains the configured run on `StepSpec` so legacy
+reuse can be evaluated without putting execution policy on `StepProfile`. Existing
+unedited/edited result identities and tracking overwrite rules are preserved.
+
+### Step-domain implementation journal
+
+- Removed the old `workflows/definitions/` source package after updating all
+  callers directly. `steps.api` owns descriptions; `workflows.planning.api` owns
+  configured dependency selection; `tasks.api` owns saved-input resolution;
+  `workflows.runtime.steps.api` owns runtime specifications and runner adaptation.
+  The explicit numerical binding entry point is `runtime.steps.registry`.
+- Settings, file previews and rebuild planning now use `DEFINITIONS` instead of
+  importing numerical runners to read metadata. Automatic/interactive identity
+  belongs to `StepDefinition`; concurrency and execution pools belong to `StepSpec`.
+- `ArtifactRequirement` records the selected source identity, preferred variants
+  and optional acceptance step. Existing accepted edits, raw-mask exclusion and
+  missing-preferred-file behavior are retained. The editing feature is not redesigned.
+- Found an import cycle after moving dependency resolution into planning: the
+  package initializer eagerly loaded integrity-dependent guards. Removed those
+  eager exports and updated callers to their focused owning modules. Guards that
+  already belong to file management are now imported from that owner directly.
+- Kept source-configured default image dependencies in catalogue construction to
+  preserve existing behavior. Per-run enabled-stage resolution is in planning.
+  Separating the default declarations further is a potential later refinement,
+  not an unresolved blocker for this extraction.
+- Runtime's `StepSpec.workflow_config` carries the run configuration outside shared
+  step descriptions. Both preflight and runtime use
+  `integrity.inputs.can_reuse_legacy_final()`; runtime also supplies the validated
+  Tracking overwrite value. Integrity remains informative, and runtime skips work.
+- Updated the missing-producer test fixture to remove a definition from the
+  authoritative catalogue instead of removing an executable runner binding.
+
+Validation completed:
+
+- Before edits: **57 focused tests passed**.
+- Focused contracts, execution, integrity, maintenance and rebuild suite:
+  **146 passed**, including **14 new boundary/selection/runtime tests**.
+- Separate GUI settings, previews, editing launch, rebuilding and conversion
+  navigation group: **76 passed**; 14 upstream Torch deprecation warnings.
+- Additional processing, legacy, input selection, run data, pipeline and artifact
+  group: **306 passed, 12 failed**. All 12 failures reproduced against checkpoint
+  `84032d3` in a temporary source snapshot: pipeline fixtures contain empty TIFF
+  files rejected by existing header inspection. Baseline `test_pipeline.py`:
+  **12 passed, 12 failed** with the same failing cases. No fixture-policy change here.
+- Read-only differential comparison of the original and new mask resolver across
+  **8,192 combinations** matched selected identities, paths and exception messages.
+- Fresh-process imports passed with runtime bindings, processing, rebuild and
+  planning initialized first. `steps.api` and `tasks.api` load no numerical runners,
+  GUI, integrity or workflow modules; integrity loads no numerical implementations.
+- Pylance diagnostics were unavailable. Pyright over **66 changed source files**:
+  **0 errors, 0 warnings**. New regression tests are clean. The **36 modified existing
+  test files** retain exactly the same **85 diagnostics** as the checkpoint under
+  identical import-path configuration; no added diagnostic messages.
+- Whitespace checks and the architecture-guide updates are complete. No version
+  bump or new commit was made during this implementation.
+
 ## Run-data extraction (2026-12-04) — implemented
 
 The owner has authorised the extraction and the function-level split of mixed
@@ -273,7 +353,10 @@ Related records: [portable acquisitions](Done/portable_experiments_plan.md),
 [integrity extraction](Done/integrity_restructure_plan.md), and
 [input selection](input_selection_plan.md).
 
-## 4. Candidate B: processing contracts and task integration
+## 4. Candidate B: processing contracts and task integration (historical proposal)
+
+The 2026-12-14 continuation above records the agreed implementation, including
+the later decision to own shared descriptions in a peer `steps/` domain.
 
 **Priority: after the first run-data slice. Confidence: high for separating
 contracts from runners; medium for a physical package move.**

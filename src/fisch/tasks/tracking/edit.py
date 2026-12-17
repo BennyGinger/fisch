@@ -5,10 +5,10 @@ from pathlib import Path
 from typing import Any, Mapping
 from fisch.environment import constant as cst
 from fisch.tasks.common.artifact_results import complete_step_result
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 from fisch.run_data.api import ExperimentState
 from fisch.workflows.runtime.errors import StepExecutionError
-from fisch.workflows.definitions.inputs import resolve_inputs
+from fisch.tasks.api import resolve_inputs
 
 
 logger = logging.getLogger(__name__)

@@ -21,7 +21,7 @@ from fisch.settings.models import (BGSubSettings,
                                    TrackSettings)
 from fisch.settings.registration import resolve_registration_plan
 from fisch.integrity.artifacts.models import ArtifactRecord
-from fisch.workflows.definitions import DEFINITIONS
+from fisch.steps.api import DEFINITIONS
 
 
 def _payload(settings: SettingsModel) -> dict[str, Any]:

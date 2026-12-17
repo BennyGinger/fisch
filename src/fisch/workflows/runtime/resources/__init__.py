@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from fisch.workflows.definitions.models import StepSpec
+from fisch.workflows.runtime.steps.api import StepSpec
 from .pools import ScientificWorkers, cpu_worker_limit
 
 

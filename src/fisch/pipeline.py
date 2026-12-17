@@ -7,7 +7,9 @@ import logging
 from collections.abc import Callable
 from fisch.integrity.artifacts import ArtifactReport, master_analysis_steps
 from fisch.rebuild.api import PreflightRequired, inspect_preflight as inspect_run, apply_pre_run_decision
-from fisch.workflows.planning import require_pipeline_space, require_workflow_steps, require_current_run
+from fisch.workflows.planning.space import require_pipeline_space
+from fisch.workflows.planning.guards import require_workflow_steps
+from fisch.file_management.guards import require_current_run
 from fisch.integrity.inputs import inspect_raw_inputs, step_input_problems
 from fisch.file_management.api import rebuild_backup_size, retain_rebuild_backups, preserve_replaced_results
 from fisch.rebuild.api import replacement_states, prepare_run
@@ -26,7 +28,8 @@ from fisch.input_selection import active_states, collect_supported_files
 from fisch.environment.log import configure_logging
 from fisch.run_data.layout import ensure_metadata_directory, logs_dir, reports_dir
 from fisch.settings.loader import load_settings, save_run_settings
-from fisch.tasks import aggregate_distance_profiles, aggregate_quantification
+from fisch.tasks.analysis.dist_profile import aggregate_distance_profiles
+from fisch.tasks.analysis.extraction import aggregate_quantification
 from dataclasses import replace
 from fisch.environment.constant import IMAGE_OUTPUTS
 from fisch.workflows.runtime.interactive import (interactive_inputs_requested,

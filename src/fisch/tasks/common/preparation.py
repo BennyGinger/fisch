@@ -4,11 +4,11 @@ from collections.abc import Sequence
 import logging
 from scope_io.client import ScopeIO
 from fisch.run_data.api import ExperimentState
-from fisch.workflows.definitions.models import StepProfile
-from fisch.workflows.definitions.inputs import resolve_inputs
+from fisch.steps.api import StepProfile
+from fisch.tasks.api import resolve_inputs
 from fisch.integrity.completion import RunDecision, decide_run
 from fisch.workflows.runtime.errors import StepExecutionError
-from fisch.workflows.planning import require_processing_space
+from fisch.workflows.planning.space import require_processing_space
 
 
 logger = logging.getLogger(__name__)

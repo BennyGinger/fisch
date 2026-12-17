@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any, TypeVar
-from PySide6.QtCore import QThread, QTimer, Qt
+from PySide6.QtCore import QObject, QThread, QTimer, Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QDialog, QLabel, QProgressBar, QVBoxLayout, QWidget
 
 _TaskResult = TypeVar("_TaskResult")
 
 
-class _FileWorker(QThread):
-    def __init__(self, action: Callable[[], Any], parent: QWidget) -> None:
+class FileTaskWorker(QThread):
+    def __init__(self, action: Callable[[], Any], parent: QObject) -> None:
         """
-        Initialize the _FileWorker state and dependencies.
+        Run a supplied file operation without accessing GUI controls.
         """
         super().__init__(parent)
         self.action = action
@@ -32,7 +32,7 @@ class _FileWorker(QThread):
 
 
 class _Busy(QDialog):
-    worker: _FileWorker
+    worker: FileTaskWorker
     ready_to_close: bool = False
     def reject(self) -> None:
         """
@@ -68,7 +68,7 @@ def run_file_task(action: Callable[[], _TaskResult],
     progress = QProgressBar()
     progress.setRange(0, 0)
     layout.addWidget(progress)
-    worker = _FileWorker(action, dialog)
+    worker = FileTaskWorker(action, dialog)
     dialog.worker = worker
     def finish() -> None:
         """

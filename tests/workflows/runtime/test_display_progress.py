@@ -75,7 +75,7 @@ def test_workflow_display_matches_rich_counters_with_output_branches(monkeypatch
     for name in ('convert', 'segment'):
         registry[name] = SimpleNamespace(
             profile=SimpleNamespace(step_name=name, output_artifact="image"), item_runner=runner,
-            is_interactive=False, pool='cpu', max_concurrency=None,
+            is_interactive=False, pool='cpu', max_concurrency=None, workflow_config=None,
             model_validate=lambda params: SimpleNamespace(
                 execution='serial', workers=1, ordered_execution=False, overwrite=False))
     config = {name: {'enabled': True, 'params': {}} for name in registry}

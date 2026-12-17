@@ -12,7 +12,7 @@ from fisch.workflows.runtime.interactive.messages import TrackEditOutcome, Track
 from fisch.workflows.runtime.progress import RunProgress, StageStatus, WorkflowStage
 from fisch.integrity.completion import decide_run
 from fisch.workflows.runtime.scheduler.planning import RuntimeStep
-from fisch.workflows.definitions.inputs import resolve_inputs
+from fisch.tasks.api import resolve_inputs
 
 
 class TrackingEditCoordinator:

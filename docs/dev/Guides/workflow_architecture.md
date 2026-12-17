@@ -2,21 +2,63 @@
 
 | Package | Responsibility |
 | --- | --- |
-| `definitions/` | Step profiles/specifications, registry and configured input selection. |
+| `fisch.steps/` | Runner-free step descriptions, settings contracts and explicit artifact requirements. |
+| `fisch.tasks/` | Saved processing input resolution and numerical implementations. |
 | `fisch.run_data/` | Saved experiment state, provenance value types, persistence, artifact representation and storage layout. |
 | `fisch.input_selection/` | Raw source discovery, run-relative ignore rules and portable converted-experiment exclusion. |
 | `fisch.integrity/` | Read-only Structure, Inputs, Artifacts, Completion and Space checks, with run-wide and step-wise reports. |
-| `planning/` | Pipeline preparation guards, compacted-series execution scopes and processing budgets. |
+| `planning/` | Configured producer dependencies, pipeline preparation guards, compacted-series execution scopes and processing budgets. |
 | `fisch.file_management/` | Plan and apply reviewed file operations; own contracts, safeguards, backups, restore and rollback. |
-| `runtime/` | Batch, conveyor and interactive execution; run decisions, progress and errors. |
+| `runtime/` | Runner bindings, scoped execution, batch/conveyor/interactive engines, progress and errors. |
 
 `fisch.pipeline` coordinates these responsibilities. `planning/` and the other
 relative packages in this table are under `fisch.workflows`; `fisch.integrity`,
-`fisch.input_selection`, `fisch.run_data` and `fisch.file_management`
-are separate domains. Numerical implementations
+`fisch.input_selection`, `fisch.run_data`, `fisch.steps`, `fisch.tasks` and
+`fisch.file_management` are separate domains. Numerical implementations
 remain in `fisch.tasks` and their submodules; GUI dialogs remain in `fisch.gui`.
 The top-level `fisch` package contains the pipeline entry point and package files;
 supporting implementations live in the responsibility packages below it.
+
+## Shared step contracts and processing inputs
+
+`fisch.steps.api` exposes `StepProfile`, `StepDefinition`, `ArtifactRequirement`,
+`DEFINITIONS` and `step_definitions()`. This is a runner-free description of available
+processing operations. The catalogue owns settings models and automatic/interactive
+identity; the runtime registry adds concrete runners and resource requirements.
+Source-configured default image dependencies still follow `WORKFLOW_ORDER`, as
+before; per-run enabled-stage selection belongs to planning. There is one catalogue
+construction implementation, not separate definitions for checking and execution.
+
+`fisch.workflows.planning.api.configured_profile()` resolves enabled image/mask
+producers and accepted-edit requirements. `quantification_mask_kind()` supplies the
+same selected-producer rule for input inspection. Processing-space budgets and
+write guards retain their focused `planning.space`, `planning.guards` and
+`file_management.guards` boundaries; package initializers do not eagerly load them.
+
+`fisch.tasks.api` exposes `resolve_inputs()`, `resolve_quantification_mask()` and
+`mask_requirement()`. These are read-only input operations shared by integrity,
+processing and previews. Importing them does not initialize numerical engines.
+Numerical task entry points remain in their focused implementation modules;
+`tasks/__init__.py` no longer eagerly imports all runners.
+
+`StepProfile` has no `use_tracking_edits` or `reuse_tracking_final` flags. A resolved
+mask requirement records the original artifact identity, preferred saved variants
+and optional acceptance step. Edited-mask selection retains the original tracking
+identity in analysis/provenance, including accepted historical aliases and existing
+missing-file behavior. Editing functionality itself is unchanged and awaits its
+separate redesign.
+
+`fisch.workflows.runtime.steps.api` exposes `StepSpec`, `item_runner_for()` and
+`require_automatic_specs()`. Executable bindings are in the explicit numerical
+entry point `runtime.steps.registry`. `StepSpec` carries the configured run for
+execution-only policy. Scoped execution is private to the public runner adapter;
+it honors scopes, checkpoints, reusable results and compacted-series restrictions.
+Legacy-final reuse eligibility is shared with preflight through
+`integrity.inputs.can_reuse_legacy_final()`, using `legacy.api` recognition. Runtime
+acts on that finding; integrity does not execute or skip work itself.
+
+The former `workflows/definitions/` modules are removed. Consumers import their
+owning APIs directly, without old-path compatibility exports.
 
 ## Input selection API
 
@@ -142,9 +184,10 @@ retains its reason alongside the Completion result.
 plan. `apply_decision()` creates response settings, while workflow guards enforce
 structure, inclusion and space constraints at their established operation points.
 
-Data-only step contracts live in `workflows/definitions/contracts.py`.
-`definitions/registry.py` binds those same contracts to numerical runners.
-Importing the integrity API does not import numerical tasks or runner registration.
+Data-only step contracts are exposed by `steps.api`. Runtime
+`workflows/runtime/steps/registry.py` binds those contracts to numerical runners.
+Importing the integrity API uses lightweight `tasks.api` input helpers without
+loading numerical implementations or runner registration.
 Portable membership/condition rules live in run data; accepted checkpoint
 evaluation lives in integrity Completion; registration preset resolution lives in `settings/registration.py`.
 These are single implementations shared with processing and maintenance.
@@ -251,7 +294,7 @@ outside these domains. File-only actions do not launch processing.
 | `file_management/compaction.py` | Select retained/removed files, coordinate conflict review and optional rebuild callback, confirm the plan, recheck fingerprints/space and publish with rollback. |
 | `file_management/reset.py` | Validate originals, plan removals and execute under the same writer lock with existing partial-failure guidance. |
 | `fisch/rebuild/` | Numerical reconstruction scope/settings, reviewed sequencing, output/dependency verification and master regeneration. File management provides the transactional publication/cleanup. |
-| `workflows/planning/` | Pipeline-specific guards, mixed-compacted execution scopes and processing storage budgets. |
+| `workflows/planning/` | Configured step dependencies, pipeline-specific guards, mixed-compacted execution scopes and processing storage budgets. |
 
 `file_management/models.py` owns `PortablePlan`, `CompactionPlan`,
 `CompactionSelection` and `ResetPlan`; they are executor input contracts shared
@@ -347,7 +390,7 @@ and can also be used independently:
 - `progress_bar` provides terminal progress and controlled log display.
 
 `fisch.pipeline` is the top-level processing entry point. Supporting workflow code
-is grouped into definitions, pipeline preparation and runtime execution,
+is grouped into pipeline dependency/preparation planning and runtime execution,
 alongside run data, integrity, input selection, legacy, rebuild and file management. See the [workflow responsibility map](workflow_architecture.md)
 for module locations; `fisch.file_management.api` executes file actions and
 `fisch.rebuild.api` coordinates reviewed numerical reconstruction.
@@ -444,3 +487,38 @@ historical compatibility.
 See [the consolidation record](../legacy_domain_consolidation_plan.md) for the API,
 removed import paths, coverage and validation. ScopeIO format readers, startup
 upgrades and disposable component caches retain their own compatibility rules.
+
+
+## Incremental inspection and GUI scheduling
+
+Physical fingerprints and inventories belong to `run_data.api`; they contain no
+scientific validity or selection policy. Existing input-selection/state discovery
+functions accept a supplied inventory. Header/schema caches share the fingerprint
+contract and return isolated metadata values; no pixels or persistent cache are
+stored. Read-only integrity composes these facts and retains scientific decisions.
+
+`integrity.api.InspectionSession` owns one process-local static inspection lifetime.
+`refresh(config, paths=None, force=False)` returns `InspectionSnapshot(inventory,
+report)`. Unchanged inputs reuse findings; changed experiments and recorded
+consumers reuse the existing scientific checkers. Unrelated files only update
+inventory facts. Shared master and availability findings are recomposed when
+needed; settings changes conservatively refresh findings using cached file facts.
+Full/static and pre-run modes remain separate, and CLI preflight still performs
+fresh authoritative validation. The appended `RunIntegrityReport.inventory` field
+records a physical inventory or its unavailable reason; omitted checks stay None.
+
+`gui/main_window/inspection.py` creates presentation snapshots from these APIs.
+`InspectionController` batches background work using the existing shared file-task
+worker; it owns Qt scheduling and generation rejection, not integrity rules.
+Internal workflow completion hints traverse the existing process message pipe;
+file actions/draft changes invalidate the GUI inspection. During processing hints
+are collected; final reconciliation also covers unpublished notifications after
+failure/cancellation. Cached status/readiness drives ordinary control updates.
+
+The browser emits filtered filesystem hints without interpreting integrity. Sync
+beside Full Report requests full inventory reconciliation in the background; no
+periodic full-run scan is installed. There is one worker and at most one newer
+request. Queued scopes accumulate, full reconciliation dominates narrower hints,
+old-run results are discarded, and failures retain previous findings with an
+explicit refresh-needed indication. The implementation and validation record is
+[Incremental integrity and GUI Sync](../incremental_integrity_and_gui_sync_plan.md).

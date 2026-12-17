@@ -19,7 +19,7 @@ from fisch.environment import constant as cst
 from fisch.settings.models import ConvertSettings
 from fisch.tasks.convert import convert
 from fisch.run_data.api import PARQUET_PROVENANCE_KEY, compatible, read_metadata
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.run_data.api import ExperimentState
 from fisch.file_management.relocation import PortablePlan, _provenance
 from fisch.run_data.api import PipelineMetadata

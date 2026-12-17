@@ -5,26 +5,31 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from collections.abc import Sequence
-from fisch.run_data.api import ExperimentState, discover_saved_states, compatible, read_metadata
+from fisch.run_data.api import RunInventory, ExperimentState, discover_saved_states, compatible, read_metadata
 from fisch.input_selection import active_states
 
 from fisch.environment import constant as cst
 from fisch.run_data.layout import is_internal_path
 from .models import RunCompatibility
-from fisch.legacy.api import legacy_paths
+from fisch.legacy.api import legacy_paths, is_legacy_name, is_history
 
 
-def inspect_run_compatibility(root: Path, *, states: Sequence[ExperimentState] | None = None) -> RunCompatibility:
+def inspect_run_compatibility(root: Path, *, states: Sequence[ExperimentState] | None = None, inventory: RunInventory | None = None) -> RunCompatibility:
     """
     Inventory format and layout problems that make the whole run read-only.
     """
     root = root.expanduser().resolve()
     states = tuple(discover_saved_states(root) if states is None else states)
-    old_states = tuple(path for path in root.rglob('experiment_state.json') if not is_internal_path(path, root))
-    files = tuple(sorted({path for name in cst.MANAGED_NAMES for path in root.rglob(name)
+    paths = inventory.files if inventory is not None else None
+    old_states = tuple(path for path in (paths if paths is not None else root.rglob('experiment_state.json'))
+                       if path.name == 'experiment_state.json' and not is_internal_path(path, root))
+    files = tuple(sorted(path for path in paths if path.name in cst.MANAGED_NAMES and not is_internal_path(path, root))) if paths is not None else tuple(sorted({path for name in cst.MANAGED_NAMES for path in root.rglob(name)
                           if not is_internal_path(path, root) and path.is_file()}))
     problems = [f'Old experiment layout: {path.parent.relative_to(root)}' for path in old_states]
-    legacy = legacy_paths(root)
+    legacy = (tuple(path for path in sorted((*inventory.files, *inventory.directories))
+                    if not is_history(path, root) and is_legacy_name(path.name)
+                    and (path in inventory.files or any(child.parent == path for child in (*inventory.files, *inventory.directories))))
+              if inventory is not None else legacy_paths(root))
     problems.extend(f'Legacy naming requires migration: {path.relative_to(root)}' for path in legacy)
     outdated_folders = {path.parent for path in old_states}
     if (root / '.pipeline/upgrade_pending.json').is_file():

@@ -8,7 +8,7 @@ from tracklink.api import TrackModel
 
 from fisch.run_data.api import ExperimentState
 from fisch.tasks.common.channel_results import append_channel_result
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 from fisch.workflows.runtime.errors import StepExecutionError
 
 

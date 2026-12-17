@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
 from fisch.environment import constant as cst
 from fisch.legacy.api import tracking_output_role
 from fisch.run_data.layout import is_internal_path
-from fisch.run_data.api import is_branch, compatible, read_metadata, ExperimentState
+from fisch.run_data.api import is_branch, compatible, read_metadata, ExperimentState, RunInventory
 from fisch.integrity.completion import checkpoint_complete
-from fisch.integrity.artifacts.models import ArtifactRecord
-from fisch.workflows.definitions import configured_profile, resolve_inputs, DEFINITIONS
+from fisch.integrity.artifacts.models import ArtifactRecord, ArtifactReport
+from fisch.workflows.planning.api import configured_profile
+from fisch.tasks.api import resolve_inputs
+from fisch.steps.api import DEFINITIONS
 
 
 def _collect_records(root: Path,
@@ -20,20 +23,31 @@ def _collect_records(root: Path,
                      states_by_directory: Mapping[Path, ExperimentState],
                      *,
                      pre_run: bool,
+                     inventory: RunInventory | None = None,
+                     previous: ArtifactReport | None = None,
+                     affected_folders: set[Path] | None = None,
                      ) -> list[ArtifactRecord]:
     """
     Collect workflow outputs, then remaining managed files, without duplicates.
     """
     records: list[ArtifactRecord] = []
     seen: set[Path] = set()
+    reusable = ({record.path.resolve(): record for record in previous.records
+                 if affected_folders is not None and record.path.parent not in affected_folders}
+                if previous is not None else {})
     for state in states:
         for path, step, problem in _state_outputs(state, pre_run=pre_run):
-            _append_record(records, seen, path, step, problem)
+            _append_record(records, seen, path, step, problem, reusable=reusable)
 
     # Standalone files do not imply a new source experiment state.
-    paths = {path for name in cst.MANAGED_NAMES for path in root.rglob(name)}
-    paths.update(root.rglob(cst.REFERENCE_TEMPLATE.format(label="*")))
-    paths.update(root.rglob(cst.ROI_TEMPLATE.format(label="*")))
+    if inventory is None:
+        paths = {path for name in cst.MANAGED_NAMES for path in root.rglob(name)}
+        paths.update(root.rglob(cst.REFERENCE_TEMPLATE.format(label="*")))
+        paths.update(root.rglob(cst.ROI_TEMPLATE.format(label="*")))
+    else:
+        paths = {path for path in inventory.files if path.name in cst.MANAGED_NAMES
+                 or fnmatchcase(path.name, cst.REFERENCE_TEMPLATE.format(label='*'))
+                 or fnmatchcase(path.name, cst.ROI_TEMPLATE.format(label='*'))}
     for path in sorted(paths):
         if is_internal_path(path, root):
             continue
@@ -44,7 +58,7 @@ def _collect_records(root: Path,
                 and not is_branch(path) and path.name in cst.LEGACY_RESULT_NAMES):
             # Retained earlier results are not active inputs.
             continue
-        _append_record(records, seen, path)
+        _append_record(records, seen, path, reusable=reusable)
     return records
 
 
@@ -78,6 +92,7 @@ def _append_record(records: list[ArtifactRecord],
                    path: Path,
                    step: str | None = None,
                    problem: str = "",
+                   *, reusable: Mapping[Path, ArtifactRecord] | None = None,
                    ) -> None:
     """
     Read an existing artifact once, retaining its first workflow assignment.
@@ -86,7 +101,8 @@ def _append_record(records: list[ArtifactRecord],
         return
     resolved = path.resolve()
     if resolved not in seen:
-        records.append(_record(path, step, problem))
+        cached = reusable.get(resolved) if reusable is not None else None
+        records.append(cached if cached is not None else _record(path, step, problem))
         seen.add(resolved)
 
 

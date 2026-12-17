@@ -86,6 +86,7 @@ def _interactive_pipeline(settings_path: Path,
         run_progress.update('sample', WorkflowStage.DRAWING, StageStatus.COMPLETED)
         run_progress.display.advance()
     (root / 'interactions.txt').write_text('complete')
+    run_progress.artifacts_changed((root / 'interactions.txt',))
 
 
 def _failing_pipeline(**options: Any) -> None:
@@ -102,12 +103,12 @@ def _crashing_pipeline(**options: Any) -> None:
     os._exit(9)
 
 
-def _wait_for_finished(window: FischMainWindow, timeout: float = 15) -> None:
+def _wait_for_finished(window: FischMainWindow, timeout: float = 15, *, inspection: bool = True) -> None:
     """
     Keep the GUI responsive while waiting for its worker and final status refresh.
     """
     deadline = monotonic() + timeout
-    while window._thread is not None and monotonic() < deadline:
+    while (window._thread is not None or inspection and window._inspection_controller.is_busy) and monotonic() < deadline:
         QTest.qWait(10)
     assert window._thread is None, 'Isolated pipeline did not stop.'
 
@@ -165,7 +166,7 @@ def test_stop_run_kills_busy_worker_and_descendant_then_allows_restart(window: F
     assert pids[0] != os.getpid()
     stopped_at = monotonic()
     window.stop_button.click()
-    _wait_for_finished(window, timeout=5)
+    _wait_for_finished(window, timeout=5, inspection=False)
     assert monotonic() - stopped_at < 3
     assert window._run_cancelled and window.isVisible()
     assert not window.stop_button.isEnabled()
@@ -248,6 +249,8 @@ def test_process_transports_interactions_logging_and_progress(tmp_path: Path) ->
     adapter = SettingsAdapter()
     adapter.run_dir = str(tmp_path)
     worker = PipelineWorker(adapter.save_to_run_dir(), Recorder(), runner=_interactive_pipeline)
+    changes: list[tuple[Path, ...]] = []
+    worker.artifacts_changed.connect(changes.append)
     thread = QThread()
     worker.moveToThread(thread)
     worker.artifact_decision_requested.connect(lambda report: worker.interaction.decisions.put('continue'))
@@ -270,6 +273,7 @@ def test_process_transports_interactions_logging_and_progress(tmp_path: Path) ->
         assert not errors, errors
         assert (tmp_path / 'interactions.txt').read_text() == 'complete'
         assert logs == ['Log from isolated pipeline']
+        assert changes == [(tmp_path / 'interactions.txt',)]
         assert worker.progress.snapshot()[0].stages[WorkflowStage.DRAWING].status == StageStatus.COMPLETED
         display = worker.progress.display.snapshot()
         assert display is not None and display.completed == display.total == 1

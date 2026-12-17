@@ -20,7 +20,8 @@ from fisch.tasks.analysis.extraction.extract import extract
 from fisch.tasks.common.artifact_results import save_step_result
 from fisch.tasks.common.preparation import load_input_reader
 from fisch.run_data.api import input_references
-from fisch.workflows.definitions import DEFINITIONS, configured_profile
+from fisch.steps.api import DEFINITIONS
+from fisch.workflows.planning.api import configured_profile
 from fisch.run_data.api import ExperimentState, load_experiment_state, save_experiment_state
 from workflows.test_repair_track import _legacy_repaired
 

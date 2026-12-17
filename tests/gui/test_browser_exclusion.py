@@ -182,7 +182,7 @@ def test_main_browser_toggle_and_analysis_rebuild(tmp_path: Path, monkeypatch: p
     from fisch.tasks.common.table_results import save_parquet
     from fisch.tasks.convert import convert
     from fisch.run_data.api import read_metadata
-    from fisch.workflows.definitions.registry import REGISTRY
+    from fisch.workflows.runtime.steps.registry import REGISTRY
     from fisch.run_data.api import load_experiment_state, save_experiment_state
     from fisch.rebuild.api import (RebuildPlan)
 

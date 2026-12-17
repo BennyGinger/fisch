@@ -11,7 +11,7 @@ from tomlkit import TOMLDocument
 from scope_io.metadata.channel_colors import conversion_channel_labels
 
 from fisch.environment.constant import WORKFLOW_ORDER, StepName
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.steps.api import DEFINITIONS
 from fisch.settings.loader import SAVED_SETTINGS_NAME, resolve_step_params, run_settings_path, write_settings
 from fisch.settings.models import SegmentSettings
 from fisch.legacy.api import translate_settings
@@ -587,11 +587,11 @@ class SettingsAdapter:
         node[parts[-1]] = value
 
     def step_description(self, step: StepName) -> str:
-        docstring = REGISTRY[step].settings_model.__doc__ or ""
+        docstring = DEFINITIONS[step].settings_model.__doc__ or ""
         return docstring.strip().split("\n\n", 1)[0].replace("\n", " ")
 
     def step_documentation(self, step: StepName) -> str:
-        return (REGISTRY[step].settings_model.__doc__ or "").strip()
+        return (DEFINITIONS[step].settings_model.__doc__ or "").strip()
 
     def validate_steps(self) -> dict[StepName, ValidationError]:
         """Validate GUI drafts; missing segmentation targets are checked separately."""
@@ -606,7 +606,7 @@ class SettingsAdapter:
                 params["channels"] = [entry for entry in params.get("channels", [])
                                       if entry.get("channel", "").strip()]
             try:
-                REGISTRY[step].model_validate(params)
+                DEFINITIONS[step].model_validate(params)
             except ValidationError as error:
                 errors[step] = error
         return errors

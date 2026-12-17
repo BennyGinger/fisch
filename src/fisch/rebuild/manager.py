@@ -13,12 +13,12 @@ from fisch.channel_labels.lock import run_write_guard
 from fisch.integrity.structure import inspect_run_compatibility
 from fisch.tasks.analysis.aggregate import save_master_analysis_table
 from fisch.settings.loader import run_config
-from fisch.workflows.definitions.inputs import configured_profile
+from fisch.workflows.planning.api import configured_profile
 from fisch.integrity.artifacts import inspect_run
 from .decisions import include_master_analysis
 from fisch.integrity.artifacts import outdated_master_tables
 from copy import deepcopy
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.steps.api import DEFINITIONS
 from fisch.tasks.analysis.extraction.compartment_export import compartment_export_paths
 from fisch.tasks.analysis.extraction.manager import resolve_extraction_labels
 from fisch.file_management import api as files
@@ -90,7 +90,7 @@ def _verify_processing_outputs(plan: RebuildPlan, states: Mapping[Path, Experime
         if state is not None and state.excluded:
             continue
         for step in steps:
-            profile = REGISTRY[step].profile
+            profile = DEFINITIONS[step].profile
             expected = folder / profile.output_name
             path = expected if expected.is_file() else state.artifact(profile.output_artifact) if state is not None else None
             if path is None or not path.is_file() or not compatible(read_metadata(path)):
@@ -126,10 +126,10 @@ def _finish_full_rebuild(plan: RebuildPlan, states: Mapping[Path, ExperimentStat
         params = run_config(plan.root).get(cst.StepName.EXTRACT, {}).get('params', {})
         if params.get('compartments') and params.get('save_compartment_masks'):
             config = execution_config(run_config(plan.root), plan)
-            profile = configured_profile(REGISTRY[cst.StepName.EXTRACT].profile, config)
+            profile = configured_profile(DEFINITIONS[cst.StepName.EXTRACT].profile, config)
             _, source = resolve_extraction_labels(rebuilt, profile)
             kept.update(compartment_export_paths(source))
-        kept.update(folder / REGISTRY[step].profile.output_name for step in plan.scope[folder])
+        kept.update(folder / DEFINITIONS[step].profile.output_name for step in plan.scope[folder])
         kept_paths[folder] = kept
     selected = [states[folder] for folder in plan.scope]
     steps = {step for values in plan.scope.values() for step in values}
@@ -161,9 +161,9 @@ def finish_upgrade(plan: PortablePlan, rebuild: Callable[[], None]) -> None:
         if state is None:
             raise ValueError(f'Upgrade incomplete: {expected.workdir}')
         for step in required.get(expected.workdir.relative_to(plan.root).as_posix(), expected.completed_steps):
-            if step not in REGISTRY:
+            if step not in DEFINITIONS:
                 continue
-            path = state.artifact(REGISTRY[step].profile.output_artifact)
+            path = state.artifact(DEFINITIONS[step].profile.output_artifact)
             if path is None or not path.is_file() or not compatible(read_metadata(path)):
                 raise ValueError(f'Upgrade incomplete: {expected.workdir.name}, {step}. Completed work/history are retained; resume through Manage files.')
     status = inspect_run_compatibility(plan.root)

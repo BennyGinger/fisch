@@ -11,6 +11,7 @@ from scope_io import ScopeIO
 from numpy.typing import NDArray
 
 from fisch.environment import constant as cst
+from fisch.tasks.api import mask_requirement
 from fisch.interaction.planes import PlaneStore
 from fisch.settings.models import SegmentChannelSettings
 from fisch.tasks.analysis.extraction.manager import resolve_extraction_labels
@@ -22,11 +23,11 @@ def saved_mask_path(folder: Path, *, compartment: bool, config: Mapping[str, Any
     """
     Reuse active workflow identity, with known filenames for state-free images.
     """
-    from fisch.workflows.definitions.registry import REGISTRY
-    from fisch.workflows.definitions.inputs import configured_profile
+    from fisch.steps.api import DEFINITIONS
+    from fisch.workflows.planning.api import configured_profile
 
     try:
-        profile = configured_profile(REGISTRY[cst.StepName.EXTRACT].profile, config) if compartment and config is not None else None
+        profile = configured_profile(DEFINITIONS[cst.StepName.EXTRACT].profile, config) if compartment and config is not None else None
     except ValueError:
         return None
     try:
@@ -38,7 +39,7 @@ def saved_mask_path(folder: Path, *, compartment: bool, config: Mapping[str, Any
         if profile is not None:
             if cst.ARTI_SEG in profile.additional_artifacts:
                 names = cst.SEGMENTATION_NAMES
-            elif not profile.use_tracking_edits:
+            elif cst.ARTI_TRACK_EDITED not in mask_requirement(profile).preferred_artifacts:
                 names = (cst.REPAIRED_TRACKING_NAMES if cst.ARTI_TRACK_REPAIRED in profile.additional_artifacts else cst.RAW_TRACKING_NAMES)
         return next((folder / name for name in names if (folder / name).is_file()), None)
     if compartment:

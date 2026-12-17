@@ -1,6 +1,6 @@
 from fisch.environment.constant import DIST_IO, StepName
 from fisch.settings.models import ConvertSettings
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.runtime.steps.registry import REGISTRY
 
 
 def test_registry_profiles_match_their_keys() -> None:

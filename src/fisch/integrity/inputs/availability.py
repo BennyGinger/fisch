@@ -8,13 +8,15 @@ from typing import Any
 from fisch.run_data.api import inspect_header, ExperimentState
 
 from fisch.environment import constant as cst
+from fisch.tasks.api import mask_requirement
 from fisch.integrity.completion import decide_run
 from fisch.legacy.api import legacy_final_without_raw
 from fisch.legacy.api import tracking_output_role
 from fisch.settings.loader import resolve_step_params
 from fisch.settings.models import SettingsModel, TrackSettings, SegmentSettings, ConvertSettings
-from fisch.workflows.definitions import DEFINITIONS, configured_profile
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import DEFINITIONS
+from fisch.workflows.planning.api import configured_profile
+from fisch.steps.api import StepProfile
 
 ANALYSIS_STEPS = (cst.StepName.EXTRACT, cst.StepName.DISTANCE_PROFILE)
 
@@ -38,13 +40,18 @@ def reusable_output(state: ExperimentState, profile: StepProfile, settings: Any)
     return set(requested) <= set(labels)
 
 
-def can_reuse_legacy_final(state: ExperimentState, config: Mapping[str, Any]) -> bool:
+def can_reuse_legacy_final(state: ExperimentState,
+                          config: Mapping[str, Any],
+                          *,
+                          track_overwrite: bool | None = None,
+                          ) -> bool:
     """
     Preserve verified historical finals when neither raw nor repaired work is requested.
     """
+    overwrite = config.get('track', {}).get('params', {}).get('overwrite', False) if track_overwrite is None else track_overwrite
     return (legacy_final_without_raw(state) and bool(config.get('repair_track', {}).get('enabled'))
             and not config.get('repair_track', {}).get('params', {}).get('overwrite', False)
-            and not config.get('track', {}).get('params', {}).get('overwrite', False))
+            and not overwrite)
 
 
 def availability_problems(states: Sequence[ExperimentState], config: Mapping[str, Any]) -> dict[str, str]:
@@ -100,7 +107,9 @@ def availability_problems(states: Sequence[ExperimentState], config: Mapping[str
             required = [profile.input_artifact, *profile.additional_artifacts]
             if state.compacted and step in ANALYSIS_STEPS:
                 required[0] = cst.ARTI_IMG
-            if profile.step_name == cst.StepName.EXTRACT and profile.use_tracking_edits and cst.ARTI_TRACK_EDITED in available:
+            if (profile.step_name == cst.StepName.EXTRACT
+                    and cst.ARTI_TRACK_EDITED in mask_requirement(profile).preferred_artifacts
+                    and cst.ARTI_TRACK_EDITED in available):
                 required = [cst.ARTI_TRACK_EDITED if kind in (cst.ARTI_TRACK, cst.ARTI_TRACK_REPAIRED) else kind for kind in required]
             missing = [kind for kind in required if kind not in available]
             if missing:

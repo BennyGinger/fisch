@@ -10,9 +10,9 @@ from fisch.tasks.common.channel_results import merge_channel_results
 from fisch.tasks.common.preparation import load_input_reader, resolve_step_run
 from fisch.tasks.tracking.channels import track_channels
 from fisch.tasks.tracking.backend import create_tracker
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 from fisch.workflows.runtime.errors import StepExecutionError
-from fisch.workflows.definitions.inputs import resolve_inputs
+from fisch.tasks.api import resolve_inputs
 
 
 logger = logging.getLogger(__name__)

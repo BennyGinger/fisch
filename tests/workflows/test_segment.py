@@ -12,8 +12,8 @@ from fisch.environment.constant import StepName
 from fisch.run_data.api import ExperimentState
 from fisch.settings.models import SegmentChannelSettings, SegmentSettings
 from fisch.tasks.segmentation.segment import segment
-from fisch.workflows.definitions.registry import REGISTRY
-from fisch.workflows.definitions.inputs import configured_profile
+from fisch.workflows.runtime.steps.registry import REGISTRY
+from fisch.workflows.planning.api import configured_profile
 from fisch.workflows.runtime.errors import StepExecutionError
 
 

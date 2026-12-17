@@ -36,7 +36,7 @@ def _converted_run(root: Path) -> None:
     from fisch.tasks.convert import convert
     from fisch.settings.models import ConvertSettings
     from fisch.run_data.api import ExperimentState
-    from fisch.workflows.definitions import DEFINITIONS
+    from fisch.steps.api import DEFINITIONS
     source = root / 'input.tif'
     imwrite(source, np.ones((2, 8, 8), dtype=np.uint16), imagej=True, metadata={'axes': 'TYX'})
     convert(ConvertSettings(channel_labels=['GFP']), ExperimentState.init(root, source), DEFINITIONS[StepName.CONVERT].profile)

@@ -17,7 +17,7 @@ from fisch.tasks.analysis.extraction.aggregate import _save_master_quantificatio
 from fisch.tasks.analysis.extraction.extract import extract
 from fisch.tasks.analysis.extraction.manager import ExtractionManager
 from fisch.tasks.analysis.identity import add_quantification_ids
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 from fisch.run_data.api import ExperimentState, discover_saved_states, save_experiment_state
 from fisch.workflows.planning.preparation import assemble_experiment_states
 

@@ -2,11 +2,13 @@
 
 from collections.abc import Iterator
 from pathlib import Path
+from time import monotonic
 
 import numpy as np
 import pytest
 import tifffile
 from PySide6.QtCore import QThread
+from PySide6.QtTest import QTest
 
 from fisch.environment import constant as cst
 from fisch.gui.main_window.window import FischMainWindow
@@ -131,8 +133,13 @@ def test_running_freezes_checks_until_worker_finishes(window: FischMainWindow,
         assert window._run_status is snapshot
         assert window.file_status_label.text() == 'Running… - read-only'
     window._thread_finished()
+    deadline = monotonic() + 5
+    while window._inspection_controller.is_busy and monotonic() < deadline:
+        QTest.qWait(10)
+    assert not window._inspection_controller.is_busy
     assert window._thread is None
-    assert window._run_status is not snapshot
+    # No file or setting changed: cached findings survive the completed refresh.
+    assert window._run_status is snapshot
     assert window.file_status_label.text() == 'Not processed - editable'
 
 
@@ -154,7 +161,7 @@ def test_legacy_missing_intermediate_is_attention(window: FischMainWindow, tmp_p
     Keep a verified historical final editable without marking all results stale.
     """
     state = ExperimentState(tmp_path / 'sample')
-    monkeypatch.setattr('fisch.legacy.api.legacy_final_without_raw', lambda value: True)
+    window._missing_intermediate = True
     window._run_status = RunCompatibility(tmp_path, (state,), (), (), ())
     window._artifact_report = ArtifactReport((), (), (), (state,))
     window._refresh_file_status()

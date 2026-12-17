@@ -9,7 +9,7 @@ from .models import RawInputReport
 from collections.abc import Sequence
 from fisch.environment import constant as cst
 from fisch.run_data.api import ExperimentState
-from fisch.workflows.definitions import quantification_mask_kind
+from fisch.workflows.planning.api import quantification_mask_kind
 
 
 def workflow_step_problems(config: Mapping[str, Any]) -> dict[StepName, str]:

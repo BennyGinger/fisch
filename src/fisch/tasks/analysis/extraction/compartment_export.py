@@ -12,7 +12,7 @@ from fisch.environment import constant as cst
 from fisch.tasks.analysis.extraction.manager import resolve_extraction_labels
 from fisch.tasks.analysis.manager import project_z
 from fisch.run_data.api import ExperimentState
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 
 
 def compartment_export_paths(source: Path) -> tuple[Path, Path]:

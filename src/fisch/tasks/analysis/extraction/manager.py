@@ -9,8 +9,8 @@ from bioimagequant import ExtractData
 from fisch.environment import constant as cst
 from fisch.tasks.analysis.manager import AnalysisManager, project_z
 from fisch.run_data.api import ExperimentState
-from fisch.workflows.definitions.models import StepProfile
-from fisch.workflows.definitions.inputs import resolve_quantification_mask
+from fisch.steps.api import StepProfile
+from fisch.tasks.api import resolve_quantification_mask
 
 
 logger = logging.getLogger(__name__)

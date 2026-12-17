@@ -17,6 +17,19 @@ inspection checks files, channel/frame counts and processing history. Large
 folders can take a while; the dialog stays visible while channel metadata and
 controls are populated, then closes when the window is ready.
 
+**Sync**, beside **Full Report**, refreshes run files, channel/frame information
+and file status in the background. Use it after changing files outside FIScH.
+FIScH normally updates its own changes automatically and reuses findings for
+unchanged files. The browser also provides change notifications for folders it
+has loaded. Sync reconciles the complete run, including unopened folders.
+
+While **Checking…** is displayed, the previous findings remain visible. A failed
+refresh displays **Refresh needed** until a successful check. Processing retains
+**Running…** status; after completion or cancellation, FIScH checks what was actually
+saved without blocking the interface. These inspection caches live only in memory
+and a fresh inspection is performed when opening a run in a new session.
+Scientific validity rules and the pipeline's fresh pre-run validation are unchanged.
+
 The status panel's **Channels** and **Frames** describe active inputs across the
 whole run, independently of the browser selection. They refresh after excluding,
 ignoring or re-including inputs. Channels shows saved labels when available,

@@ -181,8 +181,9 @@ def test_inspection_imports_do_not_load_numerical_tasks() -> None:
     """
     result = subprocess.run([sys.executable, "-c",
                              "import sys; import fisch.integrity.api; "
-                             "assert 'fisch.tasks' not in sys.modules; "
-                             "assert 'fisch.workflows.definitions.registry' not in sys.modules"],
+                             "assert not any(name.startswith('fisch.tasks.') and name not in "
+                             "('fisch.tasks.api', 'fisch.tasks.inputs') for name in sys.modules); "
+                             "assert 'fisch.workflows.runtime.steps.registry' not in sys.modules"],
                             capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
 

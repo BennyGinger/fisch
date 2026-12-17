@@ -212,7 +212,7 @@ def test_single_step_without_analysis_always_writes_report(monkeypatch, tmp_path
     from dataclasses import replace
     from fisch.workflows.runtime.batch import run_batch_workflow
     from fisch.workflows.runtime.scheduler import run_workflow_scheduler
-    from fisch.workflows.definitions.registry import REGISTRY
+    from fisch.workflows.runtime.steps.registry import REGISTRY
 
     captured = {}
     _patch_pipeline_services(monkeypatch, tmp_path, [], captured)
@@ -249,7 +249,7 @@ def test_failed_processing_writes_report_without_analysis(monkeypatch, tmp_path,
     from dataclasses import replace
     from fisch.workflows.runtime.batch import run_batch_workflow
     from fisch.workflows.runtime.scheduler import run_workflow_scheduler
-    from fisch.workflows.definitions.registry import REGISTRY
+    from fisch.workflows.runtime.steps.registry import REGISTRY
 
     _patch_pipeline_services(monkeypatch, tmp_path, [], {})
     raw = tmp_path / "input.nd2"

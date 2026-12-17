@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterable
 from dataclasses import replace
+from pathlib import Path
 from threading import RLock
 
 from fisch.workflows.runtime.progress.models import ExperimentProgress, StageProgress, StageStatus, WorkflowStage
@@ -12,10 +13,16 @@ class RunProgress:
     """
     Track workflow-stage progress for every experiment in one run.
     """
-    def __init__(self, on_change: Callable[[ExperimentProgress], None] | None = None,) -> None:
+    def __init__(self, on_change: Callable[[ExperimentProgress], None] | None = None,
+                 on_artifacts_changed: Callable[[tuple[Path, ...]], None] | None = None,
+                 ) -> None:
+        """
+        Register progress and finalized-output callbacks for this run.
+        """
         self._experiments: dict[str, ExperimentProgress] = {}
         self._lock = RLock()
         self._on_change = on_change
+        self._on_artifacts_changed = on_artifacts_changed
         self.display = DisplayProgress()
 
     def add(self, experiment_id: str, required: Iterable[WorkflowStage],) -> ExperimentProgress:
@@ -130,3 +137,11 @@ class RunProgress:
         if self._on_change is not None:
             self._on_change(ExperimentProgress(
                 progress.experiment_id, dict(progress.stages)))
+
+    def artifacts_changed(self, paths: Iterable[Path]) -> None:
+        """
+        Publish finalized output locations without inspecting or checking them.
+        """
+        changed = tuple(dict.fromkeys(paths))
+        if changed and self._on_artifacts_changed is not None:
+            self._on_artifacts_changed(changed)

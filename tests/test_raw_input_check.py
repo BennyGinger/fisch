@@ -71,7 +71,7 @@ def test_duplicate_stems_only_change_planned_folders_in_same_parent(tmp_path: Pa
         path.touch()
     monkeypatch.setattr("fisch.integrity.inputs.raw.ScopeIO.from_path",
                         lambda path: SimpleNamespace(reader=SimpleNamespace(
-                            channel_count=2, channel_colors=None, split_series=lambda: [SimpleNamespace(axes="YX", shape=(8, 8))])))
+                            channel_count=2, channel_colors=None, axes="YX", shape=(8, 8), series_count=1, split_series=lambda: [SimpleNamespace(axes="YX", shape=(8, 8))])))
     report = inspect_raw_inputs(tmp_path)
     assert not report.problems
     assert report.acquisition_directories == {
@@ -118,7 +118,7 @@ def test_frame_counts_use_headers_for_every_series(tmp_path: Path, monkeypatch: 
               SimpleNamespace(axes="TCYX", shape=(5, 2, 8, 8))]
     monkeypatch.setattr("fisch.integrity.inputs.raw.ScopeIO.from_path",
                         lambda path: SimpleNamespace(reader=SimpleNamespace(
-                            channel_count=2, channel_colors=None, split_series=lambda: series)))
+                            channel_count=2, channel_colors=None, axes="YX", shape=(8, 8), series_count=1, split_series=lambda: series)))
     report = inspect_raw_inputs(tmp_path)
     assert not report.problems
     assert report.frame_counts == {source: (1, 5)}

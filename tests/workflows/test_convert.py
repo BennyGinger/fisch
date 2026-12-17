@@ -13,7 +13,7 @@ from fisch.environment.constant import StepName
 from fisch.run_data.api import ExperimentState
 from fisch.settings.models import ConvertSettings
 from fisch.tasks.convert import convert
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.workflows.runtime.errors import StepExecutionError
 
 

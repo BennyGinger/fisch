@@ -21,7 +21,7 @@ from fisch.workflows.runtime.scheduler.dispatch import (
 from fisch.workflows.runtime.scheduler.monitoring import (
     WAIT_HEARTBEAT_SECONDS, log_scheduler_heartbeat)
 from fisch.workflows.runtime.scheduler.planning import resolve_runtime_steps
-from fisch.workflows.definitions.models import require_automatic_specs
+from fisch.workflows.runtime.steps.api import require_automatic_specs
 
 
 logger = logging.getLogger(__name__)

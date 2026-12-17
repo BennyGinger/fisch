@@ -18,7 +18,7 @@ from fisch.settings.models import (
     DistanceProfileSettings, EditTrackSettings, ExtractSettings)
 from fisch.workflows.runtime.interactive.messages import (
     MaskCollectionOutcome, TrackEditOutcome)
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.tasks.reference_mask import ReferenceMaskSession
 from fisch.workflows.runtime.interactive import (
     AllExperimentsFailed,
@@ -53,9 +53,9 @@ def step(name: StepName, runner: Any, settings: Any = None) -> SimpleNamespace:
     """
     Build a typed phase contract around lightweight injected execution.
     """
-    from fisch.workflows.definitions import DEFINITIONS
+    from fisch.steps.api import DEFINITIONS
     return SimpleNamespace(settings=settings or SimpleNamespace(overwrite=False), spec=SimpleNamespace(
-        profile=DEFINITIONS[name].profile, item_runner=runner))
+        profile=DEFINITIONS[name].profile, item_runner=runner, workflow_config=None))
 
 
 @pytest.mark.parametrize(

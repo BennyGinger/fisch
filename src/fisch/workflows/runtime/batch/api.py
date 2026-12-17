@@ -11,10 +11,10 @@ from fisch.input_selection import active_states
 from fisch.workflows.planning.scope import scope_compacted_processing
 from fisch.workflows.runtime.resources import ScientificWorkers
 from fisch.settings.loader import resolve_step_params
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.workflows.runtime.batch.execution import execute_batch_step
 from fisch.workflows.runtime.progress.reporting import WorkflowReporter
-from fisch.workflows.definitions.models import require_automatic_specs
+from fisch.workflows.runtime.steps.api import require_automatic_specs
 from fisch.workflows.runtime.scheduler.planning import resolve_runtime_steps
 
 

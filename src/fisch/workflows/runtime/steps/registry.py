@@ -2,9 +2,17 @@
 
 from typing import Any
 from fisch.environment.constant import StepName
-from fisch.tasks import convert, segment, remove_bg, register_channel, register_time, track, repair_track, extract, run_distance_profile
-from fisch.workflows.definitions.contracts import step_definitions
-from fisch.workflows.definitions.models import StepSpec
+from fisch.tasks.convert import convert
+from fisch.tasks.segmentation.segment import segment
+from fisch.tasks.bg_sub import remove_bg
+from fisch.tasks.registration.register_channel import register_channel
+from fisch.tasks.registration.register_time import register_time
+from fisch.tasks.tracking.track import track
+from fisch.tasks.tracking.repair import repair_track
+from fisch.tasks.analysis.extraction import extract
+from fisch.tasks.analysis.dist_profile import run_distance_profile
+from fisch.steps.api import step_definitions
+from fisch.workflows.runtime.steps.models import StepSpec
 
 _RUNNERS = {
     StepName.CONVERT: convert,
@@ -24,7 +32,7 @@ REGISTRY: dict[str, StepSpec[Any]] = {
                    settings_model=definition.settings_model,
                    item_runner=_RUNNERS[StepName(name)],
                    pool="gpu" if name in (StepName.SEGMENT, StepName.TRACK) else "cpu",
-                   kind="interactive" if name == StepName.EDIT_TRACK else "automatic",
+                   kind=definition.kind,
                    max_concurrency=(3 if name == StepName.SEGMENT else 5 if name == StepName.REPAIR_TRACK else
                                     1 if name in (StepName.TRACK, StepName.REGISTER_TIME, StepName.EDIT_TRACK, StepName.EXTRACT) else None),
                    )

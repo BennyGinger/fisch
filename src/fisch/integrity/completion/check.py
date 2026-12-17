@@ -9,7 +9,7 @@ from collections.abc import Sequence
 import logging
 
 from fisch.run_data.api import ExperimentState
-from fisch.workflows.definitions import StepProfile
+from fisch.steps.api import StepProfile
 
 
 

@@ -5,7 +5,7 @@ import pytest
 
 from fisch.environment.constant import WORKFLOW_ORDER
 from fisch.settings.loader import load_settings
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.runtime.steps.registry import REGISTRY
 
 
 TEMPLATE_PATH = (

@@ -7,7 +7,7 @@ from fisch.tasks.analysis.dist_profile.manager import DistanceProfileManager
 from fisch.tasks.common.artifact_results import complete_step_result
 from fisch.tasks.common.preparation import resolve_step_run
 from fisch.tasks.common.table_results import save_parquet
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 from fisch.workflows.runtime.errors import StepExecutionError
 from fisch.tasks.common.artifact_results import revision_payload
 

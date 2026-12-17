@@ -1,9 +1,9 @@
-"""Data-only workflow contracts shared by checking and execution."""
+"""Processing step contracts shared by checking, planning and execution."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Any, Mapping
+from typing import Any, Literal, Mapping
 from fisch.environment import constant as cst
 from fisch.environment.constant import StepName
 from fisch.settings.models import BGSubSettings, ConvertSettings, RegisterChannelSettings, RegisterTimeSettings, SegmentSettings, TrackSettings, RepairTrackSettings, EditTrackSettings, ExtractSettings, DistanceProfileSettings, SettingsModel
@@ -17,6 +17,14 @@ class StepDefinition:
     """
     profile: StepProfile
     settings_model: type[SettingsModel]
+    kind: Literal["automatic", "interactive"] = "automatic"
+
+    @property
+    def is_interactive(self) -> bool:
+        """
+        Return whether this operation requires interactive acceptance.
+        """
+        return self.kind == "interactive"
 
     def model_validate(self, params: Mapping[str, Any]) -> SettingsModel:
         """
@@ -102,6 +110,7 @@ def step_definitions() -> dict[str, StepDefinition]:
                                 output_name=cst.MASK_TRACK_EDITED,
                                 ),
             settings_model=EditTrackSettings,
+            kind="interactive",
         ),
         StepName.EXTRACT: StepDefinition(
             profile=StepProfile(step_name=StepName.EXTRACT,

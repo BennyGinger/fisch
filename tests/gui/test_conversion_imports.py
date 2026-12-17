@@ -30,8 +30,9 @@ from fisch.integrity.artifacts import inspect_run
 from fisch.file_management.api import require_current_source
 from fisch.run_data.api import ExperimentState, discover_saved_states
 from fisch.channel_labels import imported_channel_names
-from fisch.workflows.definitions.inputs import configured_profile, resolve_inputs
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.planning.api import configured_profile
+from fisch.tasks.api import resolve_inputs
+from fisch.workflows.runtime.steps.registry import REGISTRY
 
 
 def _processed(root: Path, name: str, labels: list[str]) -> ExperimentState:
@@ -360,7 +361,7 @@ def test_real_gui_launch_skips_matching_portable_conversion(imported_window: tup
         window._run_pipeline()
     assert window._worker is not None and not window._worker.force_conversion
     deadline = monotonic() + 15
-    while window._thread is not None and monotonic() < deadline:
+    while (window._thread is not None or window._inspection_controller.is_busy) and monotonic() < deadline:
         QTest.qWait(5)
         sleep(0.001)
     assert window._thread is None, window.console.toPlainText()

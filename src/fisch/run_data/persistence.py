@@ -8,6 +8,7 @@ import logging
 import os
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 from fisch.run_data.model import ExperimentState
 from fisch.run_data.layout import (ACQUISITION_METADATA_DIR_NAME,
                                    STATE_DIR_NAME,
@@ -19,6 +20,10 @@ from fisch.run_data.layout import (ACQUISITION_METADATA_DIR_NAME,
 from fisch.run_data.serialization import deserialize_experiment_state, serialize_experiment_state
 from fisch.environment import naming
 from fisch.legacy.api import effective_tracking_state
+
+
+if TYPE_CHECKING:
+    from .inventory import RunInventory
 
 
 logger = logging.getLogger(__name__)
@@ -64,13 +69,21 @@ def load_experiment_state(workdir: Path, *, run_dir: Path | None = None) -> Expe
     return effective_tracking_state(ExperimentState(workdir=workdir, run_dir=run_dir, **deserialize_experiment_state(raw)))
 
 
-def discover_saved_states(run_dir: Path) -> list[ExperimentState]:
+def discover_saved_states(run_dir: Path, *, inventory: RunInventory | None = None) -> list[ExperimentState]:
     """
     Load valid experiment-state files found recursively under a run directory.
     """
     states: list[ExperimentState] = []
-    paths = {path for directory in (ACQUISITION_METADATA_DIR_NAME, legacy.LEGACY_ACQUISITION_METADATA)
-             for path in run_dir.glob(f'**/{directory}/{STATE_DIR_NAME}/*/{STATE_FILENAME}')}
+    metadata_names = (ACQUISITION_METADATA_DIR_NAME, legacy.LEGACY_ACQUISITION_METADATA)
+    if inventory is None:
+        paths = {path for directory in metadata_names
+                 for path in run_dir.glob(f'**/{directory}/{STATE_DIR_NAME}/*/{STATE_FILENAME}')}
+    else:
+        resolved = run_dir.resolve()
+        paths = {run_dir / path.relative_to(resolved) for path in inventory.files
+                 if path.is_relative_to(resolved) and len(path.relative_to(resolved).parts) >= 4
+                 and path.name == STATE_FILENAME and path.parents[1].name == STATE_DIR_NAME
+                 and path.parents[2].name in metadata_names}
     for json_path in sorted(paths):
         try:
             root = json_path.parents[3]

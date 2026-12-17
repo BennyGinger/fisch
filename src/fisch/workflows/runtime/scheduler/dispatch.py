@@ -9,7 +9,7 @@ from progress_bar.api import ProgressBar
 
 from fisch.run_data.api import ExperimentState
 from fisch.input_selection import active_states
-from fisch.workflows.definitions.models import item_runner_for
+from fisch.workflows.runtime.steps.api import item_runner_for
 from fisch.workflows.runtime.progress.reporting import WorkflowReporter
 from fisch.workflows.runtime.progress.display import DisplayProgress
 from fisch.workflows.runtime.scheduler.planning import RuntimeStep

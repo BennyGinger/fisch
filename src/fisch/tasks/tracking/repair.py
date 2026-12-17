@@ -9,7 +9,7 @@ from fisch.tasks.common.artifact_results import save_step_result
 from fisch.tasks.common.channel_results import append_channel_result, merge_channel_results
 from fisch.tasks.common.preparation import load_input_reader, resolve_step_run
 from fisch.tasks.tracking.static_masks import process_static_masks
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 from fisch.run_data.api import ExperimentState
 
 

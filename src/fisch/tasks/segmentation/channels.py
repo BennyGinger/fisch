@@ -8,7 +8,7 @@ from scope_io.writers.models import ChannelMergeResult
 
 from fisch.settings.models import SegmentChannelSettings, SegmentSettings
 from fisch.tasks.common.channel_results import append_channel_result
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 
 
 logger = logging.getLogger(__name__)

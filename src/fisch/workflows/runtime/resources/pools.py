@@ -13,7 +13,7 @@ import psutil
 from threading import Condition
 from typing import Any
 
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 from fisch.run_data.api import ExperimentState
 
 logger = logging.getLogger(__name__)

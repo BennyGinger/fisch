@@ -11,8 +11,9 @@ from bioimagequant import CompartmentSettings
 from fisch.environment import constant as cst
 from fisch.tasks.analysis.extraction.manager import ExtractionManager, resolve_extraction_labels
 from fisch.tasks.analysis.extraction.compartment_export import export_compartments
-from fisch.workflows.definitions.inputs import configured_profile, resolve_inputs
-from fisch.workflows.definitions.registry import REGISTRY
+from fisch.workflows.planning.api import configured_profile
+from fisch.tasks.api import resolve_inputs
+from fisch.workflows.runtime.steps.registry import REGISTRY
 from fisch.run_data.api import ExperimentState
 from fisch.integrity.artifacts.conflicts import _configured_input_problem
 from fisch.integrity.artifacts import ArtifactRecord

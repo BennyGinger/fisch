@@ -11,7 +11,7 @@ from fisch.tasks.analysis.tracking_motion import add_track_motion
 from fisch.tasks.common.artifact_results import complete_step_result
 from fisch.tasks.common.preparation import resolve_step_run
 from fisch.tasks.common.table_results import save_parquet
-from fisch.workflows.definitions.models import StepProfile
+from fisch.steps.api import StepProfile
 from fisch.workflows.runtime.errors import StepExecutionError
 from fisch.tasks.common.artifact_results import revision_payload
 

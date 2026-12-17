@@ -13,7 +13,7 @@ from fisch.integrity.report import UnavailableInspection
 from fisch.integrity.artifacts import ArtifactReport, overwrite_steps, rebuild_sources
 from .review import PreflightReport
 from fisch.integrity.inputs.availability import AvailabilityReport
-from fisch.workflows.definitions import DEFINITIONS
+from fisch.steps.api import DEFINITIONS
 from .decisions import apply_decision
 
 
